@@ -176,7 +176,7 @@ type App struct {
 }
 
 const maxEvents = 3000
-const dataVersion = 2
+const dataVersion = 3
 const maxAlerts = 5000
 
 var (
@@ -288,6 +288,17 @@ func (a *App) load() {
 		}
 		log.Printf("mise à jour des données v%d → v2 : %d alertes reclassées", p.Version, n)
 		p.Version = 2
+		a.dirty = true
+	}
+	if p.Version < 3 {
+		// Mise à jour 1.3 : les règles PowerShell ignorent les liens d'aide Microsoft.
+		for _, al := range p.Alerts {
+			if (al.Status == "nouvelle" || al.Status == "en_cours") && al.RuleID == "PS-01" && isNoiseAlert(al) {
+				al.Status = "faux_positif"
+				al.History = append(al.History, Note{time.Now(), "Reclassée automatiquement en faux positif par la mise à jour 1.3 (module PowerShell de Windows)"})
+			}
+		}
+		p.Version = 3
 		a.dirty = true
 	}
 	a.p = p

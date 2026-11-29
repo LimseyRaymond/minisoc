@@ -262,6 +262,8 @@ var (
 	psExec    = []string{"invoke-expression", "iex(", "iex (", "| iex", "|iex"}
 	psPayload = []string{"frombase64string", "net.webclient", "reflection.assembly]::load", "virtualalloc", "invoke-webrequest", "http://", "https://", "start-bitstransfer"}
 	reUserSvc = regexp.MustCompile(`_[0-9a-f]{4,8}$`)
+	// Liens d'aide Microsoft présents dans les modules PowerShell de Windows (HelpUri) : pas une charge téléchargée.
+	reMsHelpURL = regexp.MustCompile(`https?://(go\.microsoft\.com|aka\.ms|docs\.microsoft\.com|learn\.microsoft\.com|technet\.microsoft\.com)[^\s'"]*`)
 )
 
 func containsAny(s string, list []string) string {
@@ -525,7 +527,7 @@ func psIndicator(script, path string) string {
 		return ""
 	}
 	if e := containsAny(ls, psExec); e != "" {
-		if p := containsAny(ls, psPayload); p != "" {
+		if p := containsAny(reMsHelpURL.ReplaceAllString(ls, ""), psPayload); p != "" {
 			return strings.TrimSpace(e) + " + " + p
 		}
 	}

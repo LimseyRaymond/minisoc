@@ -24,7 +24,7 @@ import (
 //go:embed web/index.html
 var indexHTML string
 
-var appVersion = "1.2.0"
+var appVersion = "1.3.0"
 
 const basePort = 8765
 
