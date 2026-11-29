@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini SOC</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z' fill='%233b82f6'/%3E%3Cpath d='m11 16 3.5 3.5L21.5 12' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#0a101d;--panel:#111a2c;--panel2:#16213a;--line:#22304d;--text:#e7eef9;--muted:#8d9bb6;--accent:#3b82f6;
+--crit:#ef4444;--high:#f97316;--med:#eab308;--low:#3b82f6;--ok:#22c55e;--warn:#f59e0b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+a{color:#7fb0ff}
+header{display:flex;align-items:center;gap:16px;padding:12px 22px;background:#0d1526;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:.3px}
+.logo small{display:block;font-weight:400;color:var(--muted);font-size:11.5px;letter-spacing:0}
+.pills{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.pill{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--crit)}.dot.warn{background:var(--warn)}
+.pulse{animation:pulse 2s infinite}@keyframes pulse{50%{opacity:.35}}
+.wrap{display:flex;min-height:calc(100vh - 57px)}
+nav{width:212px;flex:none;padding:16px 10px;border-right:1px solid var(--line);background:#0c1424}
+nav button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:var(--muted);padding:10px 12px;border-radius:8px;font:inherit;cursor:pointer;text-align:left}
+nav button:hover{background:var(--panel);color:var(--text)}
+nav button.on{background:var(--panel2);color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+nav .badge{margin-left:auto;background:var(--crit);color:#fff;border-radius:999px;font-size:11px;padding:0 7px;font-weight:600}
+nav svg{width:18px;height:18px;flex:none}
+main{flex:1;padding:22px 26px;min-width:0}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 18px}
+.grid{display:grid;gap:14px}
+.k5{grid-template-columns:repeat(5,1fr)}
+.g2{grid-template-columns:1.6fr 1fr}
+.g2b{grid-template-columns:1fr 1fr}
+@media(max-width:1100px){.k5{grid-template-columns:repeat(2,1fr)}.g2,.g2b{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;min-width:0}
+.card h3{margin:0 0 12px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.card h3 .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+.kpi .v{font-size:30px;font-weight:700;line-height:1.1}
+.kpi .l{color:var(--muted);font-size:12.5px}
+.kpi.crit .v{color:var(--crit)}.kpi.high .v{color:var(--high)}
+table{width:100%;border-collapse:collapse}
+th{color:var(--muted);font-weight:600;font-size:12px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid #1a2540;vertical-align:top}
+tr.click{cursor:pointer}tr.click:hover td{background:#152039}
+.sev{display:inline-block;border-radius:5px;padding:1px 8px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.sev.critique{background:rgba(239,68,68,.16);color:#ff8a8a;border:1px solid rgba(239,68,68,.45)}
+.sev.elevee{background:rgba(249,115,22,.15);color:#ffad70;border:1px solid rgba(249,115,22,.45)}
+.sev.moyenne{background:rgba(234,179,8,.13);color:#f3d260;border:1px solid rgba(234,179,8,.4)}
+.sev.faible{background:rgba(59,130,246,.14);color:#8fb8ff;border:1px solid rgba(59,130,246,.4)}
+.st{font-size:12px;border-radius:5px;padding:1px 7px;background:#1b2743;color:var(--muted);white-space:nowrap}
+.st.nouvelle{color:#fff;background:#2a3a63}.st.en_cours{color:#ffd27a;background:#3a3020}.st.resolue{color:#8ee6a8;background:#163325}.st.faux_positif{color:#aab4c8;background:#22283a}
+.tag{font-size:11px;border-radius:4px;padding:0 6px;background:#2b2140;color:#d0b4ff;margin-left:6px}
+.mitre{font-family:Consolas,monospace;font-size:12px;color:#9cc2ff;text-decoration:none}
+.muted{color:var(--muted)}.small{font-size:12px}.mono{font-family:Consolas,"Cascadia Mono",monospace;font-size:12.5px;word-break:break-all}
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+select,input[type=text],input[type=number],textarea{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit}
+textarea{width:100%;min-height:70px;resize:vertical}
+.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 14px;font:inherit;cursor:pointer}
+.btn:hover{border-color:#3a4c75}.btn.p{background:var(--accent);border-color:var(--accent);color:#fff}.btn.d{border-color:rgba(239,68,68,.5);color:#ff9a9a}
+.btn:disabled{opacity:.5;cursor:default}
+.list .it{display:flex;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid #1a2540;cursor:pointer}
+.list .it:hover{background:#152039}
+.list .it .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:10px;border-radius:5px;background:#1b2743;overflow:hidden}.bar i{display:block;height:100%}
+.empty{color:var(--muted);text-align:center;padding:26px 8px}
+.banner{background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.45);color:#ffd48a;border-radius:10px;padding:10px 14px;margin-bottom:16px}
+.drawer{position:fixed;top:0;right:0;width:min(620px,100%);height:100vh;background:#0e1729;border-left:1px solid var(--line);box-shadow:-20px 0 50px rgba(0,0,0,.45);transform:translateX(105%);transition:transform .2s;z-index:20;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer .hd{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.drawer .bd{padding:16px 20px;overflow:auto;flex:1}
+.drawer h2{font-size:17px;margin:4px 0 0}
+.x{margin-left:auto;background:none;border:0;color:var(--muted);font-size:22px;cursor:pointer}
+.kv td:first-child{color:var(--muted);width:34%;white-space:nowrap}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}
+.box.reco{border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.06)}
+.sec{font-weight:600;margin:18px 0 6px;font-size:13px}
+.note{border-left:3px solid var(--accent);padding:4px 10px;margin:6px 0;background:#121c31;border-radius:0 6px 6px 0;white-space:pre-wrap}
+.toasts{position:fixed;bottom:18px;right:18px;display:flex;flex-direction:column;gap:10px;z-index:30}
+.toast{background:#1a2440;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:10px 14px;min-width:280px;max-width:380px;box-shadow:0 10px 30px rgba(0,0,0,.4);cursor:pointer}
+.toast.critique{border-left-color:var(--crit)}.toast.elevee{border-left-color:var(--high)}
+.switch{position:relative;width:36px;height:20px;display:inline-block}.switch input{display:none}
+.switch span{position:absolute;inset:0;background:#2a3757;border-radius:20px;cursor:pointer;transition:.15s}
+.switch span:before{content:"";position:absolute;width:14px;height:14px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.switch input:checked+span{background:var(--accent)}.switch input:checked+span:before{transform:translateX(16px)}
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.tools .card p{color:var(--muted);margin:0 0 12px}
+ol.steps{margin:0;padding-left:18px;color:var(--muted)}ol.steps li{margin:4px 0}ol.steps code{color:#c9d7ef;background:#0b1323;padding:1px 5px;border-radius:4px}
+.res div{padding:3px 0}
+.hidden{display:none}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:15;display:none}.overlay.on{display:block}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" fill="#3b82f6"/><path d="m11 16 3.5 3.5L21.5 12" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
+    <div>Mini SOC<small id="hostname">Centre de supervision de la sécurité</small></div>
+  </div>
+  <div class="pills">
+    <div class="pill"><span class="dot ok pulse" id="liveDot"></span><span id="liveTxt">Surveillance active</span></div>
+    <div class="pill"><span class="dot" id="admDot"></span><span id="admTxt">Droits…</span></div>
+    <div class="pill"><span class="dot" id="avDot"></span><span id="avTxt">Defender…</span></div>
+    <div class="pill"><span class="dot" id="fwDot"></span><span id="fwTxt">Pare-feu…</span></div>
+    <div class="pill"><span class="dot" id="blDot"></span><span id="blTxt">BitLocker…</span></div>
+  </div>
+</header>
+<div class="wrap">
+<nav>
+  <button data-p="dash" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Tableau de bord</button>
+  <button data-p="alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>Alertes<span class="badge hidden" id="navBadge">0</span></button>
+  <button data-p="events"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Événements</button>
+  <button data-p="network"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Réseau</button>
+  <button data-p="rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4h10v16H9zM5 8h4M5 12h4M5 16h4"/></svg>Règles de détection</button>
+  <button data-p="tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg>Outils</button>
+</nav>
+<main>
+  <div id="updBanner" class="banner hidden" style="background:rgba(59,130,246,.12);border-color:rgba(59,130,246,.5);color:#bcd5ff;cursor:pointer">🔄 <b>Mini SOC <span id="updVer"></span> est disponible.</b> Clique ici pour l'installer.</div>
+  <div id="adminBanner" class="banner hidden">⚠ Mini SOC fonctionne <b>sans droits administrateur</b> : le journal Sécurité (connexions, comptes, processus) n'est pas lisible. Ferme Mini SOC et relance-le en acceptant la fenêtre Windows « Autoriser cette application à apporter des modifications ».</div>
+
+  <section id="p-dash">
+    <h1>Tableau de bord</h1><p class="sub" id="dashSub">Chargement…</p>
+    <div class="grid k5" id="kpis"></div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><h3>Alertes sur les dernières 24 heures<span class="r">par heure</span></h3><div id="chart24"></div></div>
+      <div class="card"><h3>Alertes ouvertes par gravité</h3><div id="sevBars"></div></div>
+    </div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><h3>Dernières alertes<span class="r"><a href="#" data-go="alerts">Tout voir</a></span></h3><div class="list" id="recent"></div></div>
+      <div class="card"><h3>Techniques MITRE ATT&amp;CK observées</h3><div id="tech"></div></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Sources de données</h3><div id="sources"></div></div>
+  </section>
+
+  <section id="p-alerts" class="hidden">
+    <h1>Alertes et incidents</h1><p class="sub">Clique sur une alerte pour enquêter, changer son statut et ajouter des notes.</p>
+    <div class="toolbar">
+      <select id="fStatus"><option value="ouvertes">Ouvertes</option><option value="toutes">Toutes</option><option value="nouvelle">Nouvelles</option><option value="en_cours">En cours</option><option value="resolue">Résolues</option><option value="faux_positif">Faux positifs</option></select>
+      <select id="fSev"><option value="">Toutes gravités</option><option value="critique">Critique</option><option value="elevee">Élevée</option><option value="moyenne">Moyenne</option><option value="faible">Faible</option></select>
+      <input type="text" id="fQ" placeholder="Rechercher (IP, compte, MITRE…)" style="min-width:260px">
+      <span class="muted small" id="alertCount"></span>
+    </div>
+    <div class="card" style="padding:0"><table><thead><tr><th>Gravité</th><th>Alerte</th><th>MITRE</th><th>Principal indicateur</th><th>Nb</th><th>Dernière vue</th><th>Statut</th></tr></thead><tbody id="alertRows"></tbody></table></div>
+  </section>
+
+  <section id="p-events" class="hidden">
+    <h1>Événements collectés</h1><p class="sub">Les événements de sécurité lus dans les journaux Windows (500 derniers affichés).</p>
+    <div class="toolbar">
+      <input type="text" id="eQ" placeholder="Rechercher (ID, compte, IP, commande…)" style="min-width:300px">
+      <label class="small muted"><input type="checkbox" id="eAlerted"> Uniquement ceux qui ont déclenché une alerte</label>
+    </div>
+    <div class="card" style="padding:0"><table><thead><tr><th>Date</th><th>Journal</th><th>ID</th><th>Résumé</th><th></th></tr></thead><tbody id="eventRows"></tbody></table></div>
+  </section>
+
+  <section id="p-network" class="hidden">
+    <h1>Activité réseau</h1><p class="sub" id="netSub">Connexions TCP/UDP actuelles de la machine, avec le programme associé.</p>
+    <div class="toolbar">
+      <label class="small muted"><input type="checkbox" id="nListen"> Afficher les ports en écoute</label>
+      <input type="text" id="nQ" placeholder="Filtrer (processus, IP, port)" style="min-width:240px">
+    </div>
+    <div class="card" style="padding:0"><table><thead><tr><th>Proto</th><th>Adresse locale</th><th>Adresse distante</th><th>État</th><th>Programme</th><th></th></tr></thead><tbody id="netRows"></tbody></table></div>
+  </section>
+
+  <section id="p-rules" class="hidden">
+    <h1>Règles de détection</h1><p class="sub">Chaque règle est reliée à une technique du framework MITRE ATT&amp;CK.</p>
+    <div class="card" style="margin-bottom:14px"><h3>Réglages</h3>
+      <div class="toolbar" style="margin:0">
+        <label>Brute force : <input type="number" id="sThr" min="2" max="1000" style="width:70px"> échecs</label>
+        <label>en <input type="number" id="sWin" min="1" max="1440" style="width:70px"> min</label>
+        <label>Analyse toutes les <input type="number" id="sInt" min="5" max="3600" style="width:70px"> s</label>
+        <label>Ports suspects : <input type="text" id="sPorts" style="width:300px"></label>
+        <button class="btn p" id="saveSettings">Enregistrer</button><span class="small muted" id="saveMsg"></span>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:14px"><h3>🔕 Activités ignorées<span class="r">activités légitimes connues (liste blanche)</span></h3><div id="supList"></div></div>
+    <div class="card" style="padding:0"><table><thead><tr><th>Active</th><th>ID</th><th>Règle</th><th>Gravité</th><th>MITRE</th><th>Source</th></tr></thead><tbody id="ruleRows"></tbody></table></div>
+  </section>
+
+  <section id="p-tools" class="hidden">
+    <h1>Outils</h1><p class="sub">Tester tes détections, renforcer la journalisation et produire des rapports.</p>
+    <div class="tools">
+      <div class="card"><h3>🧪 Tester les détections</h3><p>Injecte un scénario d'attaque complet (brute force, compte admin créé, PowerShell malveillant, Mimikatz, ransomware, effacement des journaux). Les événements passent dans le vrai moteur de détection. Les alertes sont marquées « DÉMO ».</p>
+        <button class="btn p" data-act="demo">Lancer le scénario</button> <button class="btn" data-act="clear-tests">Supprimer les alertes de démo</button></div>
+      <div class="card"><h3>🛡 Activer l'audit avancé</h3><p>Configure Windows pour journaliser plus de choses : création de processus avec ligne de commande, scripts PowerShell, tâches planifiées, services, comptes et groupes. Fortement recommandé.</p>
+        <button class="btn p" data-act="audit">Activer l'audit avancé</button><div class="res small" id="auditRes"></div></div>
+      <div class="card"><h3>🎯 Tester avec une vraie attaque</h3>
+        <ol class="steps">
+          <li><b>Brute force :</b> verrouille ta session (Win+L) et tape <b>6 mauvais mots de passe</b> → alerte BF-01.</li>
+          <li><b>Compte suspect</b> (invite admin) : <code>net user testsoc P@ss123! /add</code> puis <code>net localgroup Administrateurs testsoc /add</code> → ACC-01 et ADM-01. Supprime-le ensuite : <code>net user testsoc /delete</code></li>
+          <li><b>Reconnaissance :</b> <code>whoami /all</code> → PROC-06 (audit avancé requis).</li>
+          <li><b>Depuis Kali</b> (labo) : <code>hydra -l testsoc -P liste.txt rdp://IP_DU_PC</code></li>
+        </ol></div>
+      <div class="card"><h3>📄 Rapport d'activité</h3><p>Génère un rapport complet (alertes, MITRE, notes d'enquête), imprimable en PDF. Idéal pour ton portfolio.</p>
+        <button class="btn p" id="openReport">Ouvrir le rapport</button> <button class="btn" data-act="scan">Analyser maintenant</button></div>
+      <div class="card"><h3>🔄 Mises à jour</h3><p>Mini SOC vérifie chaque jour les nouvelles versions publiées sur ton dépôt GitHub. L'installation se fait en un clic, après vérification de l'empreinte SHA-256.</p>
+        <div class="toolbar" style="margin-bottom:8px"><input type="text" id="repoIn" placeholder="utilisateur/minisoc" style="flex:1;min-width:160px"><button class="btn" id="repoSave">Enregistrer</button></div>
+        <div class="small" id="updState" style="margin-bottom:10px"></div>
+        <button class="btn" id="updCheck">Vérifier maintenant</button> <button class="btn p hidden" id="updInstall">Installer</button></div>
+      <div class="card"><h3>⚙ Maintenance</h3><p>Efface toutes les alertes et les événements enregistrés, ou arrête Mini SOC (la surveillance s'arrête).</p>
+        <button class="btn d" data-act="reset">Tout effacer</button> <button class="btn d" data-act="quit">Arrêter Mini SOC</button></div>
+    </div>
+    <p class="small muted" id="toolMsg" style="margin-top:14px"></p>
+  </section>
+</main>
+</div>
+
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drawer"><div class="hd"><div style="flex:1;min-width:0"><div id="dHead"></div><h2 id="dTitle"></h2></div><button class="x" id="dClose" title="Fermer">×</button></div><div class="bd" id="dBody"></div></aside>
+<div class="toasts" id="toasts"></div>
+
+<script>
+const TOKEN = "{{TOKEN}}";
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SEV = {critique:'Critique', elevee:'Élevée', moyenne:'Moyenne', faible:'Faible'};
+const SEVC = {critique:'#ef4444', elevee:'#f97316', moyenne:'#eab308', faible:'#3b82f6'};
+const ST = {nouvelle:'Nouvelle', en_cours:'En cours', resolue:'Résolue', faux_positif:'Faux positif'};
+let page = 'dash', S = null, lastAlertId = null, openId = null;
+
+async function api(path, body) {
+  const o = body ? {method:'POST', headers:{'Content-Type':'application/json','X-SOC-Token':TOKEN}, body:JSON.stringify(body)} : {};
+  const r = await fetch(path, o);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+function valid(t){ return t && new Date(t).getFullYear() > 2000; }
+function fmt(t){ return valid(t) ? new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—'; }
+function ago(t){
+  if (!valid(t)) return '—';
+  const s = Math.max(0, (Date.now() - new Date(t)) / 1000);
+  if (s < 60) return "à l'instant"; if (s < 3600) return 'il y a ' + Math.floor(s/60) + ' min';
+  if (s < 86400) return 'il y a ' + Math.floor(s/3600) + ' h'; return 'il y a ' + Math.floor(s/86400) + ' j';
+}
+const sev = s => `<span class="sev ${esc(s)}">${esc(SEV[s]||s)}</span>`;
+const st = s => `<span class="st ${esc(s)}">${esc(ST[s]||s)}</span>`;
+const mitre = a => a.mitre ? `<a class="mitre" href="${esc(a.mitreUrl||('https://attack.mitre.org/techniques/'+a.mitre.replace('.','/')+'/'))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${esc(a.mitre)}</a>` : '<span class="muted">—</span>';
+function mainIndicator(a){
+  const d = a.details || {};
+  const pref = ['Source','IP source','Destination','Compte','Nouveau compte','Membre ajouté','Menace','Service','Outil','Indicateur','Commande','Tâche','Journal effacé','Profil','Port','Processus'];
+  for (const k of pref) if (d[k]) return `<span class="muted">${esc(k)} :</span> ${esc(d[k])}`;
+  const k = Object.keys(d)[0]; return k ? `<span class="muted">${esc(k)} :</span> ${esc(d[k])}` : '';
+}
+
+// ---------- Navigation ----------
+function show(p){
+  page = p;
+  $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  $$('main section').forEach(s => s.classList.toggle('hidden', s.id !== 'p-' + p));
+  refreshPage();
+}
+$$('nav button').forEach(b => b.onclick = () => show(b.dataset.p));
+document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g){ e.preventDefault(); show(g.dataset.go); } });
+
+// ---------- Résumé ----------
+async function loadSummary(){
+  try { S = await api('/api/summary'); $('#liveDot').className = 'dot ok pulse'; $('#liveTxt').textContent = 'Surveillance active · ' + ago(S.lastScan); }
+  catch(e){ $('#liveDot').className = 'dot bad'; $('#liveTxt').textContent = 'Mini SOC ne répond plus'; return; }
+  $('#hostname').textContent = 'Machine : ' + S.host + ' · v' + S.version;
+  $('#admDot').className = 'dot ' + (S.admin ? 'ok' : 'warn'); $('#admTxt').textContent = S.admin ? 'Administrateur' : 'Mode limité';
+  $('#adminBanner').classList.toggle('hidden', S.admin);
+  const sy = S.sys || {};
+  if (!valid(sy.checked)) { $('#avTxt').textContent = 'Defender…'; }
+  else if (!sy.defenderKnown) { $('#avDot').className = 'dot warn'; $('#avTxt').textContent = 'Defender inconnu'; }
+  else { $('#avDot').className = 'dot ' + (sy.defenderRT ? 'ok' : 'bad'); $('#avTxt').textContent = sy.defenderRT ? 'Defender actif' : 'Defender désactivé'; }
+  if (valid(sy.checked) && sy.firewall && sy.firewall.length) {
+    const off = sy.firewall.filter(f => !f.enabled);
+    $('#fwDot').className = 'dot ' + (off.length ? 'bad' : 'ok'); $('#fwTxt').textContent = off.length ? 'Pare-feu : ' + off.length + ' profil(s) désactivé(s)' : 'Pare-feu actif';
+  } else if (valid(sy.checked)) { $('#fwDot').className = 'dot warn'; $('#fwTxt').textContent = 'Pare-feu inconnu'; }
+  if (valid(sy.checked)) {
+    const bl = !sy.bitlockerKnown ? ['warn', 'BitLocker inconnu'] : (/^on$/i.test(sy.bitlockerProtection) ? ['ok', 'BitLocker actif'] : (sy.bitlockerPercent >= 99.9 ? ['warn', 'BitLocker en pause'] : ['bad', 'Disque non chiffré']));
+    $('#blDot').className = 'dot ' + bl[0]; $('#blTxt').textContent = bl[1];
+  }
+  const up = S.update || {};
+  $('#updBanner').classList.toggle('hidden', !up.available);
+  $('#updVer').textContent = up.latest || '';
+  const o = S.open, openTotal = o.critique + o.elevee + o.moyenne + o.faible, urgent = o.critique + o.elevee;
+  $('#navBadge').textContent = openTotal; $('#navBadge').classList.toggle('hidden', !openTotal);
+  document.title = (urgent ? '(' + urgent + ') ' : '') + 'Mini SOC';
+  if (lastAlertId !== null && S.lastAlertId > lastAlertId) {
+    S.recent.filter(a => a.id > lastAlertId).slice(0, 3).forEach(toast);
+  }
+  lastAlertId = S.lastAlertId;
+  if (page === 'dash') renderDash();
+}
+
+function toast(a){
+  const t = document.createElement('div');
+  t.className = 'toast ' + a.severity;
+  t.innerHTML = `<div style="display:flex;gap:8px;align-items:center">${sev(a.severity)}<b style="flex:1">${esc(a.title)}</b></div><div class="small muted" style="margin-top:4px">${mainIndicator(a)}</div>`;
+  t.onclick = () => { openAlert(a.id); t.remove(); };
+  $('#toasts').appendChild(t);
+  setTimeout(() => t.remove(), 9000);
+  if (a.severity === 'critique' || a.severity === 'elevee') beep();
+}
+function beep(){ try { const c = new (window.AudioContext||window.webkitAudioContext)(); const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.value = .05; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .18); } catch(e){} }
+
+function renderDash(){
+  const o = S.open, openTotal = o.critique + o.elevee + o.moyenne + o.faible;
+  $('#dashSub').textContent = `Dernière analyse ${ago(S.lastScan)} · analyse toutes les ${S.interval} s · démarré le ${fmt(S.started)}`;
+  const k = (v, l, c='') => `<div class="card kpi ${c}"><div class="v">${esc(v)}</div><div class="l">${l}</div></div>`;
+  $('#kpis').innerHTML = k(openTotal, 'Alertes ouvertes') + k(o.critique, 'Critiques', o.critique ? 'crit' : '') + k(o.elevee, 'Élevées', o.elevee ? 'high' : '')
+    + k(Number(S.eventsTotal).toLocaleString('fr-FR'), 'Événements analysés') + k(S.connEstablished, 'Connexions actives' + (S.connSuspicious ? ` · <span style="color:var(--crit)">${S.connSuspicious} suspecte(s)</span>` : ''));
+  // Graphique 24 h
+  const W = 720, H = 190, L = 30, B = 24, bw = (W - L - 10) / 24;
+  const tot = S.hours.map(h => (h.critique||0)+(h.elevee||0)+(h.moyenne||0)+(h.faible||0));
+  const max = Math.max(4, ...tot), step = Math.ceil(max / 4);
+  const top = step * 4, y = v => H - B - (v / top) * (H - B - 12);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Alertes par heure">`;
+  for (let i = 0; i <= 4; i++) { const v = step * i; svg += `<line x1="${L}" x2="${W-10}" y1="${y(v)}" y2="${y(v)}" stroke="#1f2b47"/><text x="${L-6}" y="${y(v)+4}" fill="#8d9bb6" font-size="11" text-anchor="end">${v}</text>`; }
+  const now = new Date();
+  S.hours.forEach((h, i) => {
+    let base = 0; const x = L + i * bw + 3;
+    ['faible','moyenne','elevee','critique'].forEach(s => { const v = h[s]||0; if (!v) return;
+      svg += `<rect x="${x}" y="${y(base+v)}" width="${bw-6}" height="${y(base)-y(base+v)}" fill="${SEVC[s]}" rx="2"><title>${v} ${SEV[s]}</title></rect>`; base += v; });
+    if (i % 4 === 3) { const d = new Date(now - (23 - i) * 3600e3); svg += `<text x="${x + (bw-6)/2}" y="${H-6}" fill="#8d9bb6" font-size="11" text-anchor="middle">${String(d.getHours()).padStart(2,'0')}h</text>`; }
+  });
+  svg += '</svg>';
+  $('#chart24').innerHTML = tot.some(v => v) ? svg : '<div class="empty">Aucune alerte sur les dernières 24 heures. 👍</div>';
+  const mx = Math.max(1, ...Object.values(o));
+  $('#sevBars').innerHTML = ['critique','elevee','moyenne','faible'].map(s => `<div style="display:flex;align-items:center;gap:10px;margin:10px 0"><div style="width:74px">${sev(s)}</div><div class="bar" style="flex:1"><i style="width:${o[s]/mx*100}%;background:${SEVC[s]}"></i></div><b style="width:28px;text-align:right">${o[s]}</b></div>`).join('')
+    + `<div class="small muted" style="margin-top:14px">Statuts : ${Object.entries(S.status).map(([k,v]) => esc(ST[k]) + ' ' + v).join(' · ')}</div>`;
+  $('#recent').innerHTML = S.recent.length ? S.recent.map(a => `<div class="it" data-id="${a.id}">${sev(a.severity)}<span class="t">${esc(a.title)}${a.test ? '<span class="tag">DÉMO</span>' : ''}</span><span class="small muted">${ago(a.lastSeen)}</span></div>`).join('') : '<div class="empty">Aucune alerte pour le moment.</div>';
+  $$('#recent .it').forEach(el => el.onclick = () => openAlert(+el.dataset.id));
+  const tm = Math.max(1, ...S.techniques.map(t => t.count));
+  $('#tech').innerHTML = S.techniques.length ? S.techniques.map(t => `<div style="margin:8px 0"><div style="display:flex;gap:8px"><a class="mitre" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">${esc(t.id)}</a><span style="flex:1">${esc(t.name)}</span><b>${t.count}</b></div><div class="bar" style="margin-top:4px;height:6px"><i style="width:${t.count/tm*100}%;background:#7c5cff"></i></div></div>`).join('') : '<div class="empty">Aucune technique observée.</div>';
+  const state = {ok:['ok','Actif'], absent:['warn','Absent'], refuse:['bad','Accès refusé'], erreur:['bad','Erreur'], attente:['','En attente']};
+  const sy = S.sys || {};
+  let rows = S.channels.map(c => { const [d, l] = state[c.state] || ['', c.state]; return `<tr><td><span class="dot ${d}" style="display:inline-block;margin-right:8px"></span>${esc(c.label)}</td><td class="mono muted">${esc(c.name)}</td><td>${l}${c.detail ? ' <span class="small muted">· ' + esc(c.detail) + '</span>' : ''}</td><td>${Number(c.count).toLocaleString('fr-FR')} évén.</td><td class="small muted">${valid(c.last) ? 'dernier : ' + fmt(c.last) : ''}</td></tr>`; }).join('');
+  rows += `<tr><td><span class="dot ${S.netErr ? 'bad' : 'ok'}" style="display:inline-block;margin-right:8px"></span>Analyse réseau</td><td class="mono muted">netstat</td><td>${S.netErr ? 'Erreur · ' + esc(S.netErr) : 'Actif'}</td><td>${S.connEstablished} connexions</td><td></td></tr>`;
+  rows += `<tr><td><span class="dot ${sy.defenderKnown ? (sy.defenderRT ? 'ok':'bad') : 'warn'}" style="display:inline-block;margin-right:8px"></span>État Defender / pare-feu</td><td class="mono muted">PowerShell</td><td>${valid(sy.checked) ? (sy.err ? 'Erreur · ' + esc(sy.err) : 'Vérifié') : 'En attente'}</td><td class="small">${sy.defenderSig ? 'Signatures : ' + esc(sy.defenderSig) : ''}</td><td class="small muted">${valid(sy.checked) ? 'vérifié ' + ago(sy.checked) : ''}</td></tr>`;
+  rows += `<tr><td><span class="dot ${!sy.bitlockerKnown ? 'warn' : (/^on$/i.test(sy.bitlockerProtection) ? 'ok' : (sy.bitlockerPercent >= 99.9 ? 'warn' : 'bad'))}" style="display:inline-block;margin-right:8px"></span>Chiffrement BitLocker</td><td class="mono muted">${esc(sy.bitlockerMount || 'C:')}</td><td>${!valid(sy.checked) ? 'En attente' : (!sy.bitlockerKnown ? 'Inconnu (édition Familiale ou droits insuffisants)' : (/^on$/i.test(sy.bitlockerProtection) ? 'Protection active' : (sy.bitlockerPercent >= 99.9 ? 'Protection EN PAUSE' : 'Disque non protégé')))}</td><td class="small">${sy.bitlockerKnown ? Math.round(sy.bitlockerPercent) + ' % chiffré' : ''}</td><td class="small muted">${esc(sy.bitlockerVolume || '')}</td></tr>`;
+  const sysmon = S.channels.find(c => c.name.includes('Sysmon'));
+  $('#sources').innerHTML = `<table>${rows}</table>` + (sysmon && sysmon.state === 'absent' ? '<div class="small muted" style="margin-top:10px">💡 Installe <b>Sysmon</b> (Microsoft Sysinternals) pour une visibilité bien plus fine sur les processus et le réseau : Mini SOC l\'utilisera automatiquement.</div>' : '');
+}
+
+// ---------- Alertes ----------
+async function loadAlerts(){
+  const qs = new URLSearchParams({status: $('#fStatus').value, severity: $('#fSev').value, q: $('#fQ').value});
+  const list = await api('/api/alerts?' + qs);
+  $('#alertCount').textContent = list.length + ' alerte(s)';
+  $('#alertRows').innerHTML = list.length ? list.map(a => `<tr class="click" data-id="${a.id}"><td>${sev(a.severity)}</td><td><b>${esc(a.title)}</b>${a.test ? '<span class="tag">DÉMO</span>' : ''}<div class="small muted">${esc(a.ruleId)} · ${esc(a.tactic)}</div></td><td>${mitre(a)}</td><td class="small" style="max-width:340px;overflow:hidden;text-overflow:ellipsis">${mainIndicator(a)}</td><td>${a.count}</td><td class="small" title="${esc(fmt(a.lastSeen))}">${ago(a.lastSeen)}</td><td>${st(a.status)}</td></tr>`).join('') : '<tr><td colspan="7" class="empty">Aucune alerte avec ces filtres.</td></tr>';
+  $$('#alertRows tr.click').forEach(tr => tr.onclick = () => openAlert(+tr.dataset.id));
+}
+['#fStatus','#fSev'].forEach(s => $(s).onchange = loadAlerts);
+let qT; $('#fQ').oninput = () => { clearTimeout(qT); qT = setTimeout(loadAlerts, 250); };
+
+async function openAlert(id, body){
+  openId = id;
+  let r;
+  try { r = await api('/api/alert?id=' + id, body); } catch(e) { return; }
+  const a = r.alert;
+  $('#dHead').innerHTML = `${sev(a.severity)} ${st(a.status)} ${a.test ? '<span class="tag">DÉMO</span>' : ''} <span class="small muted">#${a.id} · ${esc(a.ruleId)}</span>`;
+  $('#dTitle').textContent = a.title;
+  const det = Object.entries(a.details || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="${v.length > 60 ? 'mono' : ''}">${esc(v)}</td></tr>`).join('');
+  const evs = r.events.map(e => `<tr><td class="small">${fmt(e.time)}</td><td class="small">${esc(e.channel)} ${e.eventId}</td><td class="small">${esc(e.summary)}</td></tr>`).join('');
+  $('#dBody').innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${Object.keys(ST).map(s => `<button class="btn ${a.status === s ? 'p' : ''}" data-st="${s}">${ST[s]}</button>`).join('')}</div>
+    ${a.test ? '' : `<button class="btn" id="suppressBtn" style="margin-top:8px" title="Classe l'alerte en faux positif et n'alerte plus pour cette même activité">🔕 Activité légitime : ignorer à l'avenir</button>`}
+    <p style="margin:14px 0 4px">${esc(a.description)}</p>
+    <table class="kv" style="margin-top:6px">
+      <tr><td>Technique MITRE</td><td>${mitre(a)} ${esc(a.mitreName)}</td></tr>
+      <tr><td>Tactique</td><td>${esc(a.tactic)}</td></tr>
+      <tr><td>Occurrences</td><td>${a.count}</td></tr>
+      <tr><td>Première vue</td><td>${fmt(a.firstSeen)}</td></tr>
+      <tr><td>Dernière vue</td><td>${fmt(a.lastSeen)}</td></tr>
+    </table>
+    <div class="sec">Détails</div><table class="kv">${det || '<tr><td colspan="2" class="muted">—</td></tr>'}</table>
+    <div class="box reco"><b>✅ Que faire ?</b><div style="margin-top:4px">${esc(a.recommendation)}</div></div>
+    ${evs ? `<div class="sec">Événements liés</div><table>${evs}</table>` : ''}
+    <div class="sec">Notes d'enquête</div>
+    ${(a.notes || []).map(n => `<div class="note"><span class="small muted">${fmt(n.time)}</span><br>${esc(n.text)}</div>`).join('') || '<div class="small muted">Aucune note.</div>'}
+    <textarea id="noteTxt" placeholder="Ce que tu as vérifié, tes conclusions, les actions prises…" style="margin-top:8px"></textarea>
+    <button class="btn p" id="addNote" style="margin-top:8px">Ajouter la note</button>
+    <div class="sec">Historique</div>
+    ${(a.history || []).map(n => `<div class="small"><span class="muted">${fmt(n.time)}</span> · ${esc(n.text)}</div>`).join('')}`;
+  $$('#dBody [data-st]').forEach(b => b.onclick = () => openAlert(id, {status: b.dataset.st}).then(refreshPage));
+  $('#addNote').onclick = () => { const t = $('#noteTxt').value.trim(); if (t) openAlert(id, {note: t}); };
+  if ($('#suppressBtn')) $('#suppressBtn').onclick = async () => {
+    if (!confirm("Ignorer à l'avenir cette activité précise ?\n\n" + a.title + "\n\nL'alerte passe en « Faux positif ». Tu pourras annuler dans « Règles de détection » > Activités ignorées.")) return;
+    await api('/api/rules', {suppress: id}); await openAlert(id); refreshPage(); loadSummary();
+  };
+  $('#drawer').classList.add('open'); $('#overlay').classList.add('on');
+}
+function closeDrawer(){ $('#drawer').classList.remove('open'); $('#overlay').classList.remove('on'); openId = null; }
+$('#dClose').onclick = closeDrawer; $('#overlay').onclick = closeDrawer;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+
+// ---------- Événements ----------
+async function loadEvents(){
+  const list = await api('/api/events?' + new URLSearchParams({q: $('#eQ').value, alerted: $('#eAlerted').checked ? '1' : ''}));
+  $('#eventRows').innerHTML = list.length ? list.map((e, i) => `<tr class="click" data-i="${i}"><td class="small" style="white-space:nowrap">${fmt(e.time)}</td><td class="small">${esc(e.channel.replace('Microsoft-Windows-','').replace('/Operational',''))}</td><td>${e.eventId}</td><td>${esc(e.summary)}${e.test ? '<span class="tag">DÉMO</span>' : ''}</td><td>${e.alerted ? '<span title="A déclenché une alerte">⚠</span>' : ''}</td></tr><tr class="hidden" id="ed${i}"><td></td><td colspan="4"><table class="kv">${Object.entries(e.data || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="mono">${esc(String(v).slice(0, 2000))}</td></tr>`).join('')}</table></td></tr>`).join('')
+    : `<tr><td colspan="5" class="empty">Aucun événement${S && !S.admin ? ' (lance Mini SOC en administrateur pour lire le journal Sécurité)' : ''}.</td></tr>`;
+  $$('#eventRows tr.click').forEach(tr => tr.onclick = () => $('#ed' + tr.dataset.i).classList.toggle('hidden'));
+}
+let eT; $('#eQ').oninput = () => { clearTimeout(eT); eT = setTimeout(loadEvents, 250); };
+$('#eAlerted').onchange = loadEvents;
+
+// ---------- Réseau ----------
+async function loadNetwork(){
+  const r = await api('/api/network');
+  const q = $('#nQ').value.toLowerCase(), showL = $('#nListen').checked;
+  const rows = (r.conns || []).filter(c => (showL || !c.listening) && (!q || `${c.process} ${c.remoteAddr} ${c.remotePort} ${c.localPort} ${c.localAddr}`.toLowerCase().includes(q)));
+  $('#netSub').textContent = `Connexions actuelles de la machine. Ports surveillés comme suspects : ${(r.ports || []).join(', ')}` + (r.err ? ' · Erreur : ' + r.err : '');
+  $('#netRows').innerHTML = rows.length ? rows.map(c => `<tr${c.suspicious ? ' style="background:rgba(239,68,68,.08)"' : ''}><td>${esc(c.proto)}</td><td class="mono">${esc(c.localAddr)}:${c.localPort}</td><td class="mono">${c.listening ? '<span class="muted">—</span>' : esc(c.remoteAddr) + ':' + c.remotePort}</td><td class="small">${esc(c.state)}</td><td>${esc(c.process || '?')} <span class="small muted">PID ${c.pid}</span></td><td>${c.suspicious ? '<span class="sev critique">' + esc(c.reason) + '</span>' : ''}</td></tr>`).join('') : '<tr><td colspan="6" class="empty">Aucune connexion.</td></tr>';
+}
+$('#nListen').onchange = loadNetwork; $('#nQ').oninput = loadNetwork;
+
+// ---------- Règles ----------
+let settingsLoaded = false;
+async function loadRules(body){
+  const r = await api('/api/rules', body);
+  if (!settingsLoaded || body) { const s = r.settings; $('#sThr').value = s.bruteThreshold; $('#sWin').value = s.bruteWindowMin; $('#sInt').value = s.scanIntervalSec; $('#sPorts').value = (s.suspiciousPorts || []).join(', '); settingsLoaded = true; }
+  $('#ruleRows').innerHTML = r.rules.map(x => `<tr><td><label class="switch"><input type="checkbox" data-r="${esc(x.id)}" ${x.enabled ? 'checked' : ''}><span></span></label></td><td class="mono" style="white-space:nowrap;word-break:normal">${esc(x.id)}</td><td><b>${esc(x.name)}</b><div class="small muted">${esc(x.description)}</div></td><td>${sev(x.severity)}</td><td>${mitre({mitre:x.mitre})}<div class="small muted">${esc(x.mitreName)}</div></td><td class="small muted">${esc(x.source)}</td></tr>`).join('');
+  $$('#ruleRows [data-r]').forEach(c => c.onchange = () => loadRules({toggle: c.dataset.r, enabled: c.checked}));
+  const sup = r.suppressions || [];
+  $('#supList').innerHTML = sup.length ? '<table>' + sup.map((x, i) => `<tr><td class="mono" style="white-space:nowrap;word-break:normal">${esc(x.ruleId)}</td><td>${esc(x.label)}</td><td class="small muted">depuis le ${fmt(x.created)}</td><td style="text-align:right"><button class="btn" data-un="${i}">Ne plus ignorer</button></td></tr>`).join('') + '</table>'
+    : '<div class="small muted">Aucune. Dans une alerte, le bouton « Activité légitime : ignorer à l\'avenir » ajoute une entrée ici (ex. le port 7070 d\'AnyDesk).</div>';
+  $$('#supList [data-un]').forEach(b => b.onclick = () => loadRules({unsuppress: +b.dataset.un}));
+}
+$('#saveSettings').onclick = async () => {
+  const ports = $('#sPorts').value.split(/[,; ]+/).map(Number).filter(n => n > 0 && n < 65536);
+  await loadRules({settings: {bruteThreshold: +$('#sThr').value, bruteWindowMin: +$('#sWin').value, scanIntervalSec: +$('#sInt').value, suspiciousPorts: ports}});
+  $('#saveMsg').textContent = 'Enregistré ✓'; setTimeout(() => $('#saveMsg').textContent = '', 2500);
+};
+
+// ---------- Outils ----------
+const confirmMsg = {
+  audit: "Activer l'audit avancé ? Cela modifie la stratégie d'audit de Windows (auditpol) et deux clés de registre pour journaliser plus d'événements. Tu peux revenir en arrière dans « Stratégie de sécurité locale ».",
+  reset: 'Effacer toutes les alertes et tous les événements enregistrés ? Cette action est définitive.',
+  quit: 'Arrêter Mini SOC ? La surveillance s\'arrêtera jusqu\'au prochain lancement.'
+};
+$$('[data-act]').forEach(b => b.onclick = async () => {
+  const act = b.dataset.act;
+  if (confirmMsg[act] && !confirm(confirmMsg[act])) return;
+  b.disabled = true;
+  try {
+    const r = await api('/api/action', {action: act});
+    $('#toolMsg').textContent = r.message || '';
+    if (act === 'audit') $('#auditRes').innerHTML = (r.results || []).map(x => `<div>${x.ok ? '✅' : '❌'} ${esc(x.label)}${x.ok ? '' : ' <span class="muted">· ' + esc(x.output) + '</span>'}</div>`).join('') || esc(r.message);
+    if (act === 'quit') { document.body.innerHTML = '<div class="empty" style="padding-top:120px;font-size:16px">Mini SOC est arrêté. Relance <b>MiniSOC.exe</b> pour reprendre la surveillance.</div>'; return; }
+    if (act === 'demo') setTimeout(() => show('alerts'), 400);
+    await loadSummary();
+  } catch(e) { $('#toolMsg').textContent = 'Erreur : ' + e.message; }
+  b.disabled = false;
+});
+$('#openReport').onclick = () => window.open('/rapport', '_blank', 'noopener');
+
+// ---------- Mises à jour ----------
+let repoLoaded = false;
+async function loadUpdate(body){
+  let r;
+  try { r = body ? await api('/api/update', body) : await api('/api/update'); } catch(e) { $('#updState').textContent = 'Erreur : ' + e.message; return; }
+  if (!repoLoaded) { $('#repoIn').value = r.repo || ''; repoLoaded = true; }
+  const i = r.info || {};
+  let txt = `Version installée : <b>${esc(r.version)}</b>`;
+  if (!r.repo) txt += '<br><span class="muted">Aucun dépôt GitHub configuré : les mises à jour automatiques sont désactivées.</span>';
+  else if (i.busy) txt += `<br>⏳ ${esc(i.status || 'Installation en cours…')}`;
+  else if (i.err) txt += `<br><span style="color:#ff9a9a">⚠ ${esc(i.err)}</span>`;
+  else if (i.available) txt += `<br>🔄 Nouvelle version disponible : <b>${esc(i.latest)}</b>${i.notes ? `<div class="muted" style="white-space:pre-wrap;margin-top:6px">${esc(i.notes)}</div>` : ''}`;
+  else if (valid(i.checked)) txt += `<br>✅ À jour (vérifié ${ago(i.checked)})`;
+  $('#updState').innerHTML = txt;
+  $('#updInstall').classList.toggle('hidden', !i.available || i.busy);
+  $('#updInstall').textContent = 'Installer la version ' + (i.latest || '');
+  if (i.busy) setTimeout(waitRestart, 1500);
+}
+let restartWait = 0;
+async function waitRestart(){
+  try { const r = await api('/api/update'); if (r.info && r.info.busy) { loadUpdate(); return; } if (r.info && r.info.err) { loadUpdate(); return; } if (r.version) { location.reload(); return; } } catch(e) {}
+  if (++restartWait < 60) setTimeout(waitRestart, 1000); else $('#updState').textContent = 'Mini SOC ne répond plus : relance MiniSOC.exe.';
+}
+$('#repoSave').onclick = async () => {
+  try { await api('/api/rules', {repo: $('#repoIn').value}); repoLoaded = false; await loadUpdate({action: 'check'}); }
+  catch(e) { $('#updState').innerHTML = '<span style="color:#ff9a9a">' + esc(e.message) + '</span>'; }
+};
+$('#updCheck').onclick = async () => { $('#updState').textContent = 'Vérification…'; await loadUpdate({action: 'check'}); };
+$('#updInstall').onclick = async () => {
+  if (!confirm('Installer la nouvelle version de Mini SOC ?\n\nElle sera téléchargée depuis ton dépôt GitHub, vérifiée (SHA-256), puis Mini SOC redémarrera tout seul. Tes alertes et notes sont conservées.')) return;
+  await loadUpdate({action: 'install'}); setTimeout(waitRestart, 1500);
+};
+$('#updBanner').onclick = () => { show('tools'); };
+
+// ---------- Boucle ----------
+async function refreshPage(){
+  try {
+    if (page === 'dash' && S) renderDash();
+    if (page === 'alerts') await loadAlerts();
+    if (page === 'events') await loadEvents();
+    if (page === 'network') await loadNetwork();
+    if (page === 'rules') await loadRules();
+    if (page === 'tools') await loadUpdate();
+  } catch(e) {}
+}
+async function tick(){
+  await loadSummary();
+  if (page === 'events' && document.querySelector('#eventRows tr[id^="ed"]:not(.hidden)')) return;
+  if (page !== 'dash' && page !== 'rules' && page !== 'tools') await refreshPage();
+}
+tick(); setInterval(tick, 5000);
+</script>
+</body>
+</html>
