@@ -1,17 +1,23 @@
-name: Publier une version
+name: Compiler la version publiée
 
+# Se déclenche quand le propriétaire du dépôt publie une release sur GitHub
+# (validation humaine). GitHub teste et compile alors MiniSOC.exe à partir du
+# code de cette version, calcule son empreinte SHA-256 et ajoute les deux
+# fichiers à la release. Les Mini SOC installés la proposent ensuite.
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
 
       - uses: actions/setup-go@v5
         with:
@@ -24,16 +30,17 @@ jobs:
           go test ./...
 
       - name: Compiler MiniSOC.exe
+        env:
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
             -ldflags "-s -w -H windowsgui -X main.appVersion=${VERSION}" -o MiniSOC.exe .
           sha256sum MiniSOC.exe > MiniSOC.exe.sha256
           cat MiniSOC.exe.sha256
 
-      - name: Créer la release
+      - name: Ajouter les fichiers à la release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" MiniSOC.exe MiniSOC.exe.sha256 \
-            --title "Mini SOC ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" MiniSOC.exe MiniSOC.exe.sha256 --clobber

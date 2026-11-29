@@ -122,7 +122,7 @@ func checkUpdate(repo string) (UpdateInfo, error) {
 	}
 	if newerVersion(info.Latest, appVersion) && !rel.Draft && !rel.Pre {
 		if info.exeURL == "" || info.shaURL == "" {
-			return info, fmt.Errorf("la version %s ne contient pas %s et %s", info.Latest, exeAsset, shaAsset)
+			return info, fmt.Errorf("la version %s est en cours de préparation sur GitHub (compilation automatique) : réessaie dans quelques minutes", info.Latest)
 		}
 		info.Available = true
 	}
