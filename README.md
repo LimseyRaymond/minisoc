@@ -41,6 +41,6 @@ go test ./...
 
 ## Publier une nouvelle version
 
-1. Modifier `appVersion` dans `server.go`.
-2. Compiler `MiniSOC.exe` et créer `MiniSOC.exe.sha256` (`sha256sum MiniSOC.exe > MiniSOC.exe.sha256`).
-3. Créer une release GitHub avec le tag `vX.Y.Z` et ces deux fichiers. Les Mini SOC installés la proposeront automatiquement.
+1. Modifier `appVersion` dans `server.go` et `RELEASE_NOTES.md`.
+2. Pousser un tag `vX.Y.Z` : `git tag v1.3.0 && git push origin v1.3.0`.
+3. GitHub Actions (`.github/workflows/release.yml`) lance les tests, compile `MiniSOC.exe`, calcule `MiniSOC.exe.sha256` et crée la release. Les Mini SOC installés la proposent automatiquement.
