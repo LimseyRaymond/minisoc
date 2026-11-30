@@ -368,7 +368,7 @@ func (a *App) processEvent(e *Event) bool {
 		det := map[string]string{"Service": name, "Exécutable": path, "Compte": firstNonEmpty(d["AccountName"], d["ServiceAccount"]), "Démarrage": firstNonEmpty(d["StartType"], d["ServiceStartType"])}
 		raise("SVC-01", strings.ToLower(name), det, serviceSeverity(path, det))
 	case ch == "Security" && e.EventID == 4698:
-		if isNoiseTask(d["TaskName"]) {
+		if isNoiseTask(d["TaskName"]) || isOwnTask(d["TaskName"], d["TaskContent"]) {
 			return false
 		}
 		det := map[string]string{"Tâche": d["TaskName"], "Créée par": userOf(d, "SubjectUserName", "SubjectDomainName"), "Contenu": truncate(d["TaskContent"], 600)}
@@ -548,4 +548,9 @@ func isNoiseAlert(al *Alert) bool {
 		return d["Processus"] == "-" || d["Processus"] == ""
 	}
 	return false
+}
+
+// isOwnTask reconnaît la tâche de démarrage automatique créée par Mini SOC lui-même.
+func isOwnTask(name, content string) bool {
+	return strings.EqualFold(name, "\\MiniSOC") && selfPath != "" && strings.Contains(strings.ToLower(content), strings.ToLower(selfPath))
 }

@@ -64,6 +64,7 @@ type Settings struct {
 	ScanIntervalSec int    `json:"scanIntervalSec"`
 	SuspiciousPorts []int  `json:"suspiciousPorts"`
 	UpdateRepo      string `json:"updateRepo"`
+	WSLDistro       string `json:"wslDistro"`
 }
 
 func defaultSettings() Settings {

@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 )
 
 // Version de développement (hors Windows) : sert à tester l'interface avec des données fictives.
@@ -49,4 +50,15 @@ func systemStatus() (SysStatus, error) {
 
 func enableAudit() []CmdResult {
 	return []CmdResult{{Label: "Simulation (hors Windows)", OK: true, Output: "ok"}}
+}
+
+// Démarrage automatique : simulé hors Windows (développement).
+var devAutostart bool
+
+func setAutostart(enable bool, exe string) error { devAutostart = enable; return nil }
+func autostartEnabled() (bool, error)            { return devAutostart, nil }
+func listWSLDistros() ([]string, error)          { return []string{"Ubuntu-24.04"}, nil }
+func startWSLKeepAlive(distro string) (*exec.Cmd, error) {
+	c := exec.Command("sleep", "100000")
+	return c, c.Start()
 }

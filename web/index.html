@@ -193,6 +193,12 @@ ol.steps{margin:0;padding-left:18px;color:var(--muted)}ol.steps li{margin:4px 0}
         </ol></div>
       <div class="card"><h3>📄 Rapport d'activité</h3><p>Génère un rapport complet (alertes, MITRE, notes d'enquête), imprimable en PDF. Idéal pour ton portfolio.</p>
         <button class="btn p" id="openReport">Ouvrir le rapport</button> <button class="btn" data-act="scan">Analyser maintenant</button></div>
+      <div class="card"><h3>🚀 Démarrage automatique</h3><p>Pour que ton labo surveille en permanence, même après un redémarrage du PC.</p>
+        <label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:12px"><span class="switch" style="flex:none"><input type="checkbox" id="asTask"><span></span></span><span>Lancer <b>Mini SOC</b> à l'ouverture de session Windows<br><span class="small muted">Sans fenêtre administrateur, aussi sur batterie.</span></span></label>
+        <label style="display:flex;gap:10px;align-items:flex-start"><span class="switch" style="flex:none"><input type="checkbox" id="asWsl"><span></span></span><span>Garder le <b>serveur Wazuh</b> (WSL) allumé<br><span class="small muted">Wazuh tourne même sans fenêtre Ubuntu ouverte.</span></span></label>
+        <div class="toolbar" style="margin:8px 0 0 46px"><select id="asDistro"></select></div>
+        <div class="small" id="asState" style="margin:10px 0"></div>
+        <button class="btn" id="openWazuh">Ouvrir le tableau de bord Wazuh</button></div>
       <div class="card"><h3>🔄 Mises à jour</h3><p>Mini SOC vérifie chaque jour les nouvelles versions publiées sur ton dépôt GitHub. L'installation se fait en un clic, après vérification de l'empreinte SHA-256.</p>
         <div class="toolbar" style="margin-bottom:8px"><input type="text" id="repoIn" placeholder="utilisateur/minisoc" style="flex:1;min-width:160px"><button class="btn" id="repoSave">Enregistrer</button></div>
         <div class="small" id="updState" style="margin-bottom:10px"></div>
@@ -331,6 +337,8 @@ function renderDash(){
   rows += `<tr><td><span class="dot ${S.netErr ? 'bad' : 'ok'}" style="display:inline-block;margin-right:8px"></span>Analyse réseau</td><td class="mono muted">netstat</td><td>${S.netErr ? 'Erreur · ' + esc(S.netErr) : 'Actif'}</td><td>${S.connEstablished} connexions</td><td></td></tr>`;
   rows += `<tr><td><span class="dot ${sy.defenderKnown ? (sy.defenderRT ? 'ok':'bad') : 'warn'}" style="display:inline-block;margin-right:8px"></span>État Defender / pare-feu</td><td class="mono muted">PowerShell</td><td>${valid(sy.checked) ? (sy.err ? 'Erreur · ' + esc(sy.err) : 'Vérifié') : 'En attente'}</td><td class="small">${sy.defenderSig ? 'Signatures : ' + esc(sy.defenderSig) : ''}</td><td class="small muted">${valid(sy.checked) ? 'vérifié ' + ago(sy.checked) : ''}</td></tr>`;
   rows += `<tr><td><span class="dot ${!sy.bitlockerKnown ? 'warn' : (/^on$/i.test(sy.bitlockerProtection) ? 'ok' : (sy.bitlockerPercent >= 99.9 ? 'warn' : 'bad'))}" style="display:inline-block;margin-right:8px"></span>Chiffrement BitLocker</td><td class="mono muted">${esc(sy.bitlockerMount || 'C:')}</td><td>${!valid(sy.checked) ? 'En attente' : (!sy.bitlockerKnown ? 'Inconnu (édition Familiale ou droits insuffisants)' : (/^on$/i.test(sy.bitlockerProtection) ? 'Protection active' : (sy.bitlockerPercent >= 99.9 ? 'Protection EN PAUSE' : 'Disque non protégé')))}</td><td class="small">${sy.bitlockerKnown ? Math.round(sy.bitlockerPercent) + ' % chiffré' : ''}</td><td class="small muted">${esc(sy.bitlockerVolume || '')}</td></tr>`;
+  const wsl = S.wsl || {};
+  if (wsl.distro) rows += `<tr><td><span class="dot ${wsl.running ? 'ok' : 'warn'}" style="display:inline-block;margin-right:8px"></span>Serveur Wazuh (WSL)</td><td class="mono muted">${esc(wsl.distro)}</td><td>${wsl.running ? 'Maintenu allumé' : 'Démarrage…'}${wsl.err ? ' <span class="small muted">· ' + esc(wsl.err) + '</span>' : ''}</td><td class="small"><a href="https://localhost/" target="_blank" rel="noopener noreferrer">Ouvrir Wazuh</a></td><td class="small muted">${valid(wsl.since) ? 'depuis ' + ago(wsl.since) : ''}</td></tr>`;
   const sysmon = S.channels.find(c => c.name.includes('Sysmon'));
   $('#sources').innerHTML = `<table>${rows}</table>` + (sysmon && sysmon.state === 'absent' ? '<div class="small muted" style="margin-top:10px">💡 Installe <b>Sysmon</b> (Microsoft Sysinternals) pour une visibilité bien plus fine sur les processus et le réseau : Mini SOC l\'utilisera automatiquement.</div>' : '');
 }
@@ -481,6 +489,26 @@ $('#updInstall').onclick = async () => {
 };
 $('#updBanner').onclick = () => { show('tools'); };
 
+// ---------- Démarrage automatique ----------
+async function loadAutostart(body){
+  let r;
+  try { r = body ? await api('/api/autostart', body) : await api('/api/autostart'); } catch(e) { $('#asState').innerHTML = '<span style="color:#ff9a9a">' + esc(e.message) + '</span>'; return; }
+  $('#asTask').checked = !!r.task;
+  const w = r.wsl || {}, sel = $('#asDistro'), ds = r.distros || [];
+  const cur = w.distro || sel.value || ds.find(d => /ubuntu/i.test(d)) || ds[0] || '';
+  sel.innerHTML = ds.map(d => `<option ${d === cur ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option value="">Aucune distribution WSL</option>';
+  $('#asWsl').checked = !!w.distro;
+  let t = r.task ? '✅ Mini SOC démarrera avec Windows.' : '⏸ Mini SOC ne démarre pas tout seul.';
+  if (r.taskErr) t += ' <span style="color:#ff9a9a">' + esc(r.taskErr) + '</span>';
+  if (w.distro) t += w.running ? `<br>✅ Serveur Wazuh (${esc(w.distro)}) maintenu allumé.` : `<br>⏳ Démarrage de ${esc(w.distro)}…` + (w.err ? ' <span style="color:#ff9a9a">' + esc(w.err) + '</span>' : '');
+  if (r.distrosErr) t += '<br><span class="muted">' + esc(r.distrosErr) + '</span>';
+  $('#asState').innerHTML = t;
+}
+$('#asTask').onchange = () => loadAutostart({task: $('#asTask').checked});
+$('#asWsl').onchange = () => loadAutostart({wsl: $('#asWsl').checked ? $('#asDistro').value : ''});
+$('#asDistro').onchange = () => { if ($('#asWsl').checked) loadAutostart({wsl: $('#asDistro').value}); };
+$('#openWazuh').onclick = () => window.open('https://localhost/', '_blank', 'noopener');
+
 // ---------- Boucle ----------
 async function refreshPage(){
   try {
@@ -489,7 +517,7 @@ async function refreshPage(){
     if (page === 'events') await loadEvents();
     if (page === 'network') await loadNetwork();
     if (page === 'rules') await loadRules();
-    if (page === 'tools') await loadUpdate();
+    if (page === 'tools') { await loadUpdate(); await loadAutostart(); }
   } catch(e) {}
 }
 async function tick(){

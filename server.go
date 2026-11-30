@@ -24,7 +24,7 @@ import (
 //go:embed web/index.html
 var indexHTML string
 
-var appVersion = "1.3.0"
+var appVersion = "1.4.0"
 
 const basePort = 8765
 
@@ -116,6 +116,9 @@ func main() {
 	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
 	go a.loop()
 	go a.updateLoop()
+	if d := a.p.Settings.WSLDistro; d != "" {
+		keeper.set(d)
+	}
 	if !*noBrowser {
 		go func() { time.Sleep(600 * time.Millisecond); openBrowser(url) }()
 	}
@@ -156,6 +159,7 @@ func (a *App) routes(port int) http.Handler {
 	mux.HandleFunc("/api/action", a.hAction)
 	mux.HandleFunc("/rapport", a.hReport)
 	mux.HandleFunc("/api/update", a.hUpdate)
+	mux.HandleFunc("/api/autostart", a.hAutostart)
 	allowed := map[string]bool{fmt.Sprintf("127.0.0.1:%d", port): true, fmt.Sprintf("localhost:%d", port): true}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Protection contre le DNS rebinding et les requêtes d'autres sites.
@@ -264,6 +268,7 @@ func (a *App) hSummary(w http.ResponseWriter, r *http.Request) {
 		"lastAlertId": lastID, "recent": recent, "netErr": a.netErr, "connSuspicious": suspicious,
 		"connEstablished": established, "interval": a.p.Settings.ScanIntervalSec,
 		"update": map[string]any{"available": a.upd.Available, "latest": a.upd.Latest, "busy": a.upd.Busy},
+		"wsl":    keeper.status(),
 	})
 }
 

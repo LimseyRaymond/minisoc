@@ -14,6 +14,7 @@ Projet personnel de **Limsey Raymond**, réseau et cybersécurité.
 | Réponse | Statuts Nouvelle / En cours / Résolue / Faux positif, liste blanche des activités légitimes |
 | Reporting | Rapport d'activité imprimable en PDF |
 | Mises à jour | Vérification quotidienne des releases GitHub, installation en un clic après vérification SHA-256 |
+| Démarrage | Lancement automatique à l'ouverture de session (tâche planifiée), maintien du serveur Wazuh (WSL2) allumé |
 
 ## Utilisation
 

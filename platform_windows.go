@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -307,4 +308,80 @@ func enableAudit() []CmdResult {
 		res = append(res, r)
 	}
 	return res
+}
+
+// ---------- Démarrage automatique (v1.4) ----------
+
+const autostartScript = `$ErrorActionPreference='Stop';` +
+	`$u="$env:USERDOMAIN\$env:USERNAME";` +
+	`$a=New-ScheduledTaskAction -Execute $env:MINISOC_EXE -Argument '-no-elevate -no-browser';` +
+	`$t=New-ScheduledTaskTrigger -AtLogOn -User $u;$t.Delay='PT20S';` +
+	`$p=New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest;` +
+	`$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable;` +
+	`Register-ScheduledTask -TaskName 'MiniSOC' -Action $a -Trigger $t -Principal $p -Settings $s -Description 'Mini SOC - surveillance de la securite' -Force | Out-Null`
+
+func setAutostart(enable bool, exe string) error {
+	script := `$ErrorActionPreference='Stop';Unregister-ScheduledTask -TaskName 'MiniSOC' -Confirm:$false`
+	if enable {
+		if exe == "" {
+			return fmt.Errorf("chemin du programme introuvable")
+		}
+		script = autostartScript
+	} else if ok, _ := autostartEnabled(); !ok {
+		return nil
+	}
+	c := hidden("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
+	c.Env = append(os.Environ(), "MINISOC_EXE="+exe)
+	out, err := runTimeout(c, 60*time.Second)
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return fmt.Errorf("%s", truncate(msg, 300))
+	}
+	return nil
+}
+
+func autostartEnabled() (bool, error) {
+	_, err := runTimeout(hidden("schtasks", "/Query", "/TN", taskName), 20*time.Second)
+	return err == nil, nil
+}
+
+// decodeConsole décode la sortie de wsl.exe, qui écrit en UTF-16.
+func decodeConsole(b []byte) string {
+	if len(b) >= 2 && (bytes.Count(b, []byte{0}) > len(b)/4) {
+		if b[0] == 0xFF && b[1] == 0xFE {
+			b = b[2:]
+		}
+		u := make([]uint16, len(b)/2)
+		for i := range u {
+			u[i] = uint16(b[2*i]) | uint16(b[2*i+1])<<8
+		}
+		return string(utf16.Decode(u))
+	}
+	return string(b)
+}
+
+func listWSLDistros() ([]string, error) {
+	out, err := runTimeout(hidden("wsl.exe", "-l", "-q"), 20*time.Second)
+	if err != nil {
+		return []string{}, fmt.Errorf("WSL non installé ou indisponible")
+	}
+	list := []string{}
+	for _, l := range strings.Split(decodeConsole(out), "\n") {
+		l = strings.TrimSpace(strings.Trim(l, "\r\x00\ufeff"))
+		if l != "" && !strings.HasPrefix(strings.ToLower(l), "docker-desktop") && reDistro.MatchString(l) {
+			list = append(list, l)
+		}
+	}
+	return list, nil
+}
+
+func startWSLKeepAlive(distro string) (*exec.Cmd, error) {
+	c := hidden("wsl.exe", "-d", distro, "--exec", "sleep", "infinity")
+	if err := c.Start(); err != nil {
+		return nil, fmt.Errorf("lancement de WSL impossible : %v", err)
+	}
+	return c, nil
 }
