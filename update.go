@@ -129,10 +129,21 @@ func checkUpdate(repo string) (UpdateInfo, error) {
 	return info, nil
 }
 
-func download(url string, max int64) ([]byte, error) {
+// downloadClient n'impose pas de durée totale (connexions lentes) : le
+// téléchargement est interrompu seulement s'il ne reçoit plus rien pendant 90 s.
+var downloadClient = &http.Client{Transport: &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	TLSHandshakeTimeout:   30 * time.Second,
+	ResponseHeaderTimeout: 60 * time.Second,
+	IdleConnTimeout:       90 * time.Second,
+}}
+
+const stallTimeout = 90 * time.Second
+
+func download(url string, max int64, progress func(done, total int64)) ([]byte, error) {
 	req, _ := http.NewRequest("GET", url, nil)
 	req.Header.Set("User-Agent", "MiniSOC/"+appVersion)
-	resp, err := httpClient.Do(req)
+	resp, err := downloadClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -140,20 +151,42 @@ func download(url string, max int64) ([]byte, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("téléchargement refusé : %s", resp.Status)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > max {
+	if resp.ContentLength > max {
 		return nil, errors.New("fichier trop volumineux")
 	}
-	return b, nil
+	var buf []byte
+	chunk := make([]byte, 64<<10)
+	timer := time.AfterFunc(stallTimeout, func() { resp.Body.Close() })
+	defer timer.Stop()
+	for {
+		n, err := resp.Body.Read(chunk)
+		if n > 0 {
+			timer.Reset(stallTimeout)
+			buf = append(buf, chunk[:n]...)
+			if int64(len(buf)) > max {
+				return nil, errors.New("fichier trop volumineux")
+			}
+			if progress != nil {
+				progress(int64(len(buf)), resp.ContentLength)
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("connexion interrompue (aucune donnée reçue pendant %d s ou réseau coupé) : réessaie", int(stallTimeout.Seconds()))
+		}
+	}
+	if resp.ContentLength > 0 && int64(len(buf)) != resp.ContentLength {
+		return nil, errors.New("téléchargement incomplet : réessaie")
+	}
+	return buf, nil
 }
 
 // installUpdate télécharge, vérifie et remplace l'exécutable, puis relance Mini SOC.
 func installUpdate(info UpdateInfo, self string, status func(string)) error {
 	status("Téléchargement de l'empreinte SHA-256…")
-	shaFile, err := download(info.shaURL, 4096)
+	shaFile, err := download(info.shaURL, 4096, nil)
 	if err != nil {
 		return fmt.Errorf("empreinte : %v", err)
 	}
@@ -163,7 +196,18 @@ func installUpdate(info UpdateInfo, self string, status func(string)) error {
 	}
 	want := strings.ToLower(fields[0])
 	status("Téléchargement de MiniSOC " + info.Latest + "…")
-	exe, err := download(info.exeURL, 200<<20)
+	last := time.Time{}
+	exe, err := download(info.exeURL, 200<<20, func(done, total int64) {
+		if time.Since(last) < 500*time.Millisecond {
+			return
+		}
+		last = time.Now()
+		if total > 0 {
+			status(fmt.Sprintf("Téléchargement de MiniSOC %s… %d %% (%.1f / %.1f Mo)", info.Latest, done*100/total, float64(done)/1e6, float64(total)/1e6))
+		} else {
+			status(fmt.Sprintf("Téléchargement de MiniSOC %s… %.1f Mo", info.Latest, float64(done)/1e6))
+		}
+	})
 	if err != nil {
 		return fmt.Errorf("programme : %v", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestNewerVersion(t *testing.T) {
@@ -79,5 +80,23 @@ func TestUpdateRejectsBadHash(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(self); string(b) != "ANCIENNE" {
 		t.Fatal("l'exe a été modifié malgré l'échec")
+	}
+}
+
+func TestSlowDownloadNotCut(t *testing.T) {
+	// Un serveur lent (données envoyées par petits morceaux) ne doit pas être coupé.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "50")
+		for i := 0; i < 5; i++ {
+			w.Write([]byte("0123456789"))
+			w.(http.Flusher).Flush()
+			time.Sleep(200 * time.Millisecond)
+		}
+	}))
+	defer srv.Close()
+	calls := 0
+	b, err := download(srv.URL, 1000, func(done, total int64) { calls++ })
+	if err != nil || len(b) != 50 || calls == 0 {
+		t.Fatalf("téléchargement lent : %d octets, %d appels, %v", len(b), calls, err)
 	}
 }
