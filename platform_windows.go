@@ -241,7 +241,7 @@ func netConnections() ([]Conn, error) {
 
 const statusScript = `$ErrorActionPreference='SilentlyContinue';try{[Console]::OutputEncoding=[Text.Encoding]::UTF8}catch{};$o=@{};` +
 	`$m=Get-MpComputerStatus;if($m){$o.defender=@{rt=[bool]$m.RealTimeProtectionEnabled;av=[bool]$m.AntivirusEnabled;sig=[string]$m.AntivirusSignatureLastUpdated}};` +
-	`$f=Get-NetFirewallProfile;if($f){$o.firewall=@($f|ForEach-Object{@{name=[string]$_.Name;enabled=($_.Enabled.ToString() -eq 'True')}})};` +
+	`$f=Get-NetFirewallProfile;if($f){$o.firewall=@($f|ForEach-Object{@{name=[string]$_.Name;enabled=($_.Enabled.ToString() -eq 'True');logBlocked=($_.LogBlocked.ToString() -eq 'True');logFile=[string]$_.LogFileName}})};` +
 	`$b=Get-BitLockerVolume -MountPoint $env:SystemDrive;if($b){$o.bitlocker=@{prot=[string]$b.ProtectionStatus;vol=[string]$b.VolumeStatus;pct=[double]$b.EncryptionPercentage;mount=[string]$b.MountPoint}};` +
 	`$o|ConvertTo-Json -Depth 4 -Compress`
 
@@ -295,6 +295,8 @@ func enableAudit() []CmdResult {
 		{"Audit de la création de processus (4688)", []string{"auditpol", "/set", "/subcategory:{0CCE922B-69AE-11D9-BED3-505054503030}", "/success:enable"}},
 		{"Audit des tâches planifiées (4698)", []string{"auditpol", "/set", "/subcategory:{0CCE9227-69AE-11D9-BED3-505054503030}", "/success:enable"}},
 		{"Audit de l'installation de services (4697)", []string{"auditpol", "/set", "/subcategory:{0CCE9211-69AE-11D9-BED3-505054503030}", "/success:enable"}},
+		{"Journal du pare-feu : paquets bloqués (détection de scans)", []string{"netsh", "advfirewall", "set", "allprofiles", "logging", "droppedconnections", "enable"}},
+		{"Taille du journal du pare-feu : 16 Mo", []string{"netsh", "advfirewall", "set", "allprofiles", "logging", "maxfilesize", "16384"}},
 		{"Ligne de commande dans les événements 4688", []string{"reg", "add", `HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit`, "/v", "ProcessCreationIncludeCmdLine_Enabled", "/t", "REG_DWORD", "/d", "1", "/f"}},
 		{"Journalisation des scripts PowerShell (4104)", []string{"reg", "add", `HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging`, "/v", "EnableScriptBlockLogging", "/t", "REG_DWORD", "/d", "1", "/f"}},
 	}
@@ -384,4 +386,17 @@ func startWSLKeepAlive(distro string) (*exec.Cmd, error) {
 		return nil, fmt.Errorf("lancement de WSL impossible : %v", err)
 	}
 	return c, nil
+}
+
+// enableFirewallLog active la journalisation des paquets bloqués par le pare-feu Windows.
+func enableFirewallLog() CmdResult {
+	out, err := runTimeout(hidden("netsh", "advfirewall", "set", "allprofiles", "logging", "droppedconnections", "enable"), 30*time.Second)
+	if err == nil {
+		_, _ = runTimeout(hidden("netsh", "advfirewall", "set", "allprofiles", "logging", "maxfilesize", "16384"), 30*time.Second)
+	}
+	r := CmdResult{Label: "Journal du pare-feu (paquets bloqués)", OK: err == nil, Output: strings.TrimSpace(string(out))}
+	if err != nil && r.Output == "" {
+		r.Output = err.Error()
+	}
+	return r
 }

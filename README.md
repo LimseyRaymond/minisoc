@@ -8,8 +8,8 @@ Projet personnel de **Limsey Raymond**, réseau et cybersécurité.
 
 | Fonction SOC | Dans Mini SOC |
 | --- | --- |
-| Collecte | Journaux Windows Sécurité, Système, Microsoft Defender, PowerShell, Sysmon ; connexions réseau ; état de Defender, du pare-feu et de BitLocker |
-| Détection | 24 règles reliées à MITRE ATT&CK (brute force, comptes admin, effacement de journaux, Mimikatz, PowerShell encodé, ransomware, ports de contrôle à distance…) |
+| Collecte | Journaux Windows Sécurité, Système, Microsoft Defender, PowerShell, Sysmon ; journal du pare-feu (paquets bloqués) ; connexions réseau ; état de Defender, du pare-feu et de BitLocker |
+| Détection | 26 règles reliées à MITRE ATT&CK (brute force, scans de ports, comptes admin, changements de mot de passe, effacement de journaux, Mimikatz, PowerShell encodé, ransomware, ports de contrôle à distance…) |
 | Enquête | Fiche par alerte : détails, événements liés, recommandation, notes d'enquête, historique |
 | Réponse | Statuts Nouvelle / En cours / Résolue / Faux positif, liste blanche des activités légitimes |
 | Reporting | Rapport d'activité imprimable en PDF |

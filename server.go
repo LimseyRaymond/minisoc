@@ -24,7 +24,7 @@ import (
 //go:embed web/index.html
 var indexHTML string
 
-var appVersion = "1.4.1"
+var appVersion = "1.5.0"
 
 const basePort = 8765
 
@@ -269,6 +269,7 @@ func (a *App) hSummary(w http.ResponseWriter, r *http.Request) {
 		"connEstablished": established, "interval": a.p.Settings.ScanIntervalSec,
 		"update": map[string]any{"available": a.upd.Available, "latest": a.upd.Latest, "busy": a.upd.Busy},
 		"wsl":    keeper.status(),
+		"fwlog":  map[string]any{"path": a.fw.path, "lines": a.fw.lines, "last": a.fw.last, "err": a.fw.err},
 	})
 }
 
@@ -467,6 +468,12 @@ func (a *App) hRules(w http.ResponseWriter, r *http.Request) {
 			if s.ScanIntervalSec >= 5 && s.ScanIntervalSec <= 3600 {
 				a.p.Settings.ScanIntervalSec = s.ScanIntervalSec
 			}
+			if s.ScanPorts >= 3 && s.ScanPorts <= 1000 {
+				a.p.Settings.ScanPorts = s.ScanPorts
+			}
+			if s.ScanWindowSec >= 5 && s.ScanWindowSec <= 3600 {
+				a.p.Settings.ScanWindowSec = s.ScanWindowSec
+			}
 			if s.SuspiciousPorts != nil {
 				var ports []int
 				for _, p := range s.SuspiciousPorts {
@@ -550,6 +557,21 @@ func (a *App) hAction(w http.ResponseWriter, r *http.Request) {
 		}
 		res := enableAudit()
 		writeJSON(w, map[string]any{"message": "Configuration de l'audit terminée.", "results": res})
+	case "firewall-log":
+		if !isAdmin() {
+			writeJSON(w, map[string]any{"message": "Droits administrateur nécessaires : relance Mini SOC en administrateur."})
+			return
+		}
+		res := enableFirewallLog()
+		select {
+		case a.scanReq <- struct{}{}:
+		default:
+		}
+		msg := "Journalisation activée : les paquets bloqués par le pare-feu sont maintenant analysés (détection de scans)."
+		if !res.OK {
+			msg = "Échec : " + res.Output
+		}
+		writeJSON(w, map[string]any{"message": msg, "results": []CmdResult{res}})
 	case "reset":
 		a.mu.Lock()
 		a.p.Alerts, a.p.Events = nil, nil
@@ -666,7 +688,7 @@ func (a *App) hReport(w http.ResponseWriter, r *http.Request) {
 
 // alertLabel décrit en une ligne l'activité ignorée (ex. « Nouveau port en écoute · Port : 7070 »).
 func alertLabel(al *Alert) string {
-	for _, k := range []string{"Port", "Destination", "Source", "Service", "Tâche", "Compte", "Nouveau compte", "Membre ajouté", "Outil", "Indicateur", "Commande", "Menace", "Profil", "Processus"} {
+	for _, k := range []string{"Port", "Destination", "Source", "Service", "Tâche", "Nouveau compte", "Membre ajouté", "Outil", "Menace", "Indicateur", "Commande", "Compte", "Profil", "Processus"} {
 		if v := al.Details[k]; v != "" {
 			return al.Title + " · " + k + " : " + truncate(v, 120)
 		}

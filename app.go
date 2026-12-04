@@ -65,10 +65,12 @@ type Settings struct {
 	SuspiciousPorts []int  `json:"suspiciousPorts"`
 	UpdateRepo      string `json:"updateRepo"`
 	WSLDistro       string `json:"wslDistro"`
+	ScanPorts       int    `json:"scanPorts"`
+	ScanWindowSec   int    `json:"scanWindowSec"`
 }
 
 func defaultSettings() Settings {
-	return Settings{BruteThreshold: 5, BruteWindowMin: 5, ScanIntervalSec: 15,
+	return Settings{BruteThreshold: 5, BruteWindowMin: 5, ScanIntervalSec: 15, ScanPorts: 15, ScanWindowSec: 60,
 		SuspiciousPorts: []int{4444, 4445, 1337, 31337, 6666, 6667, 6697, 12345, 54321, 9001, 9030, 5554, 1080, 3333}}
 }
 
@@ -110,8 +112,10 @@ type ChannelState struct {
 }
 
 type FwProfile struct {
-	Name    string `json:"name"`
-	Enabled bool   `json:"enabled"`
+	Name       string `json:"name"`
+	Enabled    bool   `json:"enabled"`
+	LogBlocked bool   `json:"logBlocked"`
+	LogFile    string `json:"logFile"`
 }
 
 type SysStatus struct {
@@ -174,10 +178,11 @@ type App struct {
 	demo     bool
 	scanReq  chan struct{}
 	upd      UpdateInfo
+	fw       *fwState
 }
 
 const maxEvents = 3000
-const dataVersion = 3
+const dataVersion = 4
 const maxAlerts = 5000
 
 var (
@@ -194,7 +199,7 @@ type chanCfg struct {
 }
 
 var channels = []chanCfg{
-	{Name: "Security", Label: "Sécurité Windows", IDs: []int{4625, 4688, 4697, 4698, 4720, 4726, 4728, 4732, 4740, 4756, 1102},
+	{Name: "Security", Label: "Sécurité Windows", IDs: []int{4625, 4688, 4697, 4698, 4720, 4723, 4724, 4726, 4728, 4732, 4740, 4756, 1102},
 		Extra: func(cond string) []string {
 			return []string{"*[System[EventID=4624" + cond + "] and EventData[Data[@Name='LogonType']='10' or Data[@Name='LogonType']='3']]"}
 		}, Noisy: map[int]bool{4688: true, 4624: true}},
@@ -222,7 +227,8 @@ func (c chanCfg) queries(bookmark uint64, has bool) []string {
 
 func newApp(dataDir string) *App {
 	a := &App{dataDir: dataDir, failures: map[string][]failure{}, bruteIPs: map[string]time.Time{},
-		chans: map[string]*ChannelState{}, started: time.Now(), scanReq: make(chan struct{}, 1)}
+		chans: map[string]*ChannelState{}, started: time.Now(), scanReq: make(chan struct{}, 1),
+		fw: &fwState{hits: map[string][]fwHit{}}}
 	a.p = persisted{Version: dataVersion, NextID: 1, Bookmarks: map[string]uint64{}, RuleEnabled: map[string]bool{},
 		Settings: defaultSettings(), KnownListen: map[string]bool{}, FirstRun: time.Now()}
 	for _, c := range channels {
@@ -264,6 +270,12 @@ func (a *App) load() {
 	if p.Settings.ScanIntervalSec < 5 {
 		p.Settings.ScanIntervalSec = def.ScanIntervalSec
 	}
+	if p.Settings.ScanPorts < 3 {
+		p.Settings.ScanPorts = def.ScanPorts
+	}
+	if p.Settings.ScanWindowSec < 5 {
+		p.Settings.ScanWindowSec = def.ScanWindowSec
+	}
 	if p.Settings.SuspiciousPorts == nil {
 		p.Settings.SuspiciousPorts = def.SuspiciousPorts
 	}
@@ -300,6 +312,17 @@ func (a *App) load() {
 			}
 		}
 		p.Version = 3
+		a.dirty = true
+	}
+	if p.Version < 4 {
+		// Mise à jour 1.5 : Wazuh, WSL, OneDrive et Office sont reconnus comme légitimes.
+		for _, al := range p.Alerts {
+			if (al.Status == "nouvelle" || al.Status == "en_cours") && !al.Test && isKnownLegitAlert(al) {
+				al.Status = "faux_positif"
+				al.History = append(al.History, Note{time.Now(), "Reclassée automatiquement par la mise à jour 1.5 : " + knownLegitReason(al)})
+			}
+		}
+		p.Version = 4
 		a.dirty = true
 	}
 	a.p = p
@@ -593,7 +616,7 @@ func (a *App) scanNetwork() {
 				if !a.p.KnownListen[k] {
 					a.p.KnownListen[k] = true
 					a.dirty = true
-					if !baseline {
+					if !baseline && knownLegitListener(c.Process) == "" {
 						a.raise("NET-02", k, now, map[string]string{"Port": strconv.Itoa(c.LocalPort), "Adresse": c.LocalAddr, "Processus": firstNonEmpty(c.Process, "inconnu"), "PID": strconv.Itoa(c.PID)}, "", false, "")
 					}
 				}
@@ -636,6 +659,16 @@ func (a *App) scanStatus() {
 	case "off":
 		a.raise("BL-01", "off|"+st.BLMount, time.Now(), map[string]string{"Disque": orDash(st.BLMount), "État": "Disque NON protégé par BitLocker", "Chiffré": fmt.Sprintf("%.0f %%", st.BLPercent), "Statut du volume": st.BLVolume}, "elevee", false, "")
 	}
+	fwPath := ""
+	for _, fw := range st.Firewall {
+		if fw.LogBlocked && fw.LogFile != "" {
+			fwPath = expandWinPath(fw.LogFile)
+			break
+		}
+	}
+	if fwPath != a.fw.path {
+		a.fw.path, a.fw.offset, a.fw.started, a.fw.err = fwPath, 0, false, ""
+	}
 	for _, fw := range st.Firewall {
 		if !fw.Enabled {
 			a.raise("SYS-01", fw.Name, time.Now(), map[string]string{"Profil": fw.Name}, "", false, "")
@@ -658,6 +691,7 @@ func (a *App) loop() {
 				a.scanStatus()
 				statusTick = time.Now()
 			}
+			a.scanFirewall()
 			a.mu.Lock()
 			a.lastScan = time.Now()
 			a.save()

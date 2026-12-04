@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -39,6 +40,9 @@ var ruleList = []RuleInfo{
 	{ID: "ACC-01", Name: "Création d'un compte utilisateur", Severity: "moyenne", Mitre: "T1136.001", MitreName: "Create Account: Local Account", Tactic: "Persistance", Source: "Security 4720",
 		Description:    "Un nouveau compte local a été créé. Les attaquants créent souvent un compte pour garder l'accès.",
 		Recommendation: "Confirme que la création était prévue. Sinon : désactive le compte et cherche qui l'a créé (champ « Créé par »)."},
+	{ID: "ACC-03", Name: "Mot de passe d'un compte modifié", Severity: "faible", Mitre: "T1098", MitreName: "Account Manipulation", Tactic: "Persistance", Source: "Security 4723/4724",
+		Description:    "Le mot de passe d'un compte a été changé par son propriétaire (4723) ou réinitialisé par un autre compte (4724). Une réinitialisation par un tiers peut servir à prendre le contrôle d'un compte.",
+		Recommendation: "Vérifie que le changement était voulu. Si le mot de passe a été réinitialisé par un autre compte sans raison connue, considère le compte comme compromis."},
 	{ID: "ACC-02", Name: "Suppression d'un compte utilisateur", Severity: "faible", Mitre: "T1531", MitreName: "Account Access Removal", Tactic: "Impact", Source: "Security 4726",
 		Description:    "Un compte local a été supprimé.",
 		Recommendation: "Confirme que la suppression était prévue."},
@@ -90,6 +94,9 @@ var ruleList = []RuleInfo{
 	{ID: "PROC-06", Name: "Commande de reconnaissance", Severity: "faible", Mitre: "T1087", MitreName: "Account Discovery", Tactic: "Découverte", Source: "Security 4688 / Sysmon 1",
 		Description:    "Une commande d'exploration du système a été lancée (whoami, net user, nltest...). Normal pour un admin, suspect sinon.",
 		Recommendation: "Vérifie qui a lancé la commande. Plusieurs alertes de ce type à la suite indiquent souvent un attaquant qui explore."},
+	{ID: "SCAN-01", Name: "Scan de ports détecté", Severity: "elevee", Mitre: "T1046", MitreName: "Network Service Discovery", Tactic: "Découverte", Source: "Journal du pare-feu (paquets bloqués)",
+		Description:    "Une même adresse a tenté de joindre de nombreux ports différents en peu de temps : c'est la signature d'un scan de reconnaissance (nmap, masscan…), souvent la première étape d'une attaque.",
+		Recommendation: "Identifie la machine source (IP, nom, propriétaire). Si ce n'est pas un test de ta part : bloque l'IP dans le pare-feu, vérifie les services exposés (ports ouverts) et surveille les tentatives de connexion qui suivent."},
 	{ID: "NET-01", Name: "Connexion vers un port suspect", Severity: "elevee", Mitre: "T1571", MitreName: "Non-Standard Port", Tactic: "Commande et contrôle", Source: "Réseau / Sysmon 3",
 		Description:    "Un programme communique avec un port souvent utilisé par les outils de contrôle à distance (ex. 4444 Metasploit, 6667 IRC, 9001 Tor).",
 		Recommendation: "Identifie le processus et l'IP distante. Si inconnu : coupe la connexion (pare-feu) et analyse le programme."},
@@ -341,6 +348,20 @@ func (a *App) processEvent(e *Event) bool {
 		raise("LK-01", strings.ToLower(d["TargetUserName"]), map[string]string{"Compte": d["TargetUserName"], "Poste appelant": orDash(d["TargetDomainName"])}, "")
 	case ch == "Security" && e.EventID == 4720:
 		raise("ACC-01", strings.ToLower(d["TargetUserName"]), map[string]string{"Nouveau compte": userOf(d, "TargetUserName", "TargetDomainName"), "Créé par": userOf(d, "SubjectUserName", "SubjectDomainName"), "SID": d["TargetSid"]}, "")
+	case ch == "Security" && (e.EventID == 4723 || e.EventID == 4724):
+		target := userOf(d, "TargetUserName", "TargetDomainName")
+		by := userOf(d, "SubjectUserName", "SubjectDomainName")
+		det := map[string]string{"Compte": target, "Par": by}
+		sev := ""
+		if e.EventID == 4723 {
+			det["Type"] = "Changement par l'utilisateur lui-même (4723)"
+		} else {
+			det["Type"] = "Réinitialisation par un autre compte (4724)"
+			if !strings.EqualFold(d["TargetUserName"], d["SubjectUserName"]) {
+				sev = "moyenne"
+			}
+		}
+		raise("ACC-03", strings.ToLower(target)+"|"+strconv.Itoa(e.EventID), det, sev)
 	case ch == "Security" && e.EventID == 4726:
 		raise("ACC-02", strings.ToLower(d["TargetUserName"]), map[string]string{"Compte supprimé": d["TargetUserName"], "Supprimé par": userOf(d, "SubjectUserName", "SubjectDomainName")}, "")
 	case ch == "Security" && (e.EventID == 4732 || e.EventID == 4728 || e.EventID == 4756):
@@ -362,13 +383,13 @@ func (a *App) processEvent(e *Event) bool {
 	case (ch == "System" && e.EventID == 7045) || (ch == "Security" && e.EventID == 4697):
 		path := firstNonEmpty(d["ImagePath"], d["ServiceFileName"])
 		name := d["ServiceName"]
-		if isPerUserService(name, path) {
-			return false // service par utilisateur recréé par Windows à chaque session
+		if isPerUserService(name, path) || knownLegitService(name, path) != "" {
+			return false // service par utilisateur de Windows, ou composant connu (Wazuh, WSL, Hyper-V)
 		}
 		det := map[string]string{"Service": name, "Exécutable": path, "Compte": firstNonEmpty(d["AccountName"], d["ServiceAccount"]), "Démarrage": firstNonEmpty(d["StartType"], d["ServiceStartType"])}
 		raise("SVC-01", strings.ToLower(name), det, serviceSeverity(path, det))
 	case ch == "Security" && e.EventID == 4698:
-		if isNoiseTask(d["TaskName"]) || isOwnTask(d["TaskName"], d["TaskContent"]) {
+		if isNoiseTask(d["TaskName"]) || isOwnTask(d["TaskName"], d["TaskContent"]) || knownLegitTask(d["TaskName"], d["TaskContent"]) != "" {
 			return false
 		}
 		det := map[string]string{"Tâche": d["TaskName"], "Créée par": userOf(d, "SubjectUserName", "SubjectDomainName"), "Contenu": truncate(d["TaskContent"], 600)}
@@ -554,3 +575,73 @@ func isNoiseAlert(al *Alert) bool {
 func isOwnTask(name, content string) bool {
 	return strings.EqualFold(name, "\\MiniSOC") && selfPath != "" && strings.Contains(strings.ToLower(content), strings.ToLower(selfPath))
 }
+
+// ---------- Logiciels connus et légitimes (v1.5) ----------
+
+// knownLegitService renvoie la raison si le service est un composant connu du labo ou de Windows.
+func knownLegitService(name, path string) string {
+	ln, lp := strings.ToLower(name), strings.ToLower(path)
+	switch {
+	case strings.Contains(lp, "\\ossec-agent\\") || ln == "wazuh" || ln == "wazuhsvc":
+		return "agent Wazuh"
+	case strings.Contains(lp, "\\program files\\wsl\\") || ln == "wslservice" || ln == "lxssmanager":
+		return "Sous-système Windows pour Linux (WSL)"
+	case ln == "vmsmp" || ln == "vmsp" || ln == "vmsvsf" || ln == "vmsvsp" || strings.HasSuffix(lp, "\\drivers\\vmswitch.sys"):
+		return "commutateur réseau virtuel Hyper-V (WSL)"
+	}
+	return ""
+}
+
+// knownLegitTask reconnaît les tâches de mise à jour OneDrive, Office et Edge.
+func knownLegitTask(name, content string) string {
+	ln, lc := strings.ToLower(name), strings.ToLower(content)
+	microsoft := strings.Contains(lc, "<author>microsoft") || strings.Contains(lc, "$(@%systemroot%")
+	switch {
+	case strings.HasPrefix(ln, "\\onedrive ") && microsoft:
+		return "mise à jour OneDrive"
+	case strings.HasPrefix(ln, "\\microsoft\\office\\") && microsoft:
+		return "maintenance Microsoft Office"
+	case strings.HasPrefix(ln, "\\microsoftedgeupdatetask") && microsoft:
+		return "mise à jour Microsoft Edge"
+	}
+	return ""
+}
+
+// knownLegitListener : programmes dont les ports en écoute sont attendus.
+func knownLegitListener(process string) string {
+	switch strings.ToLower(process) {
+	case "wslrelay.exe":
+		return "port d'un service WSL (Wazuh)"
+	case "wazuh-agent.exe":
+		return "agent Wazuh"
+	}
+	return ""
+}
+
+func knownLegitReason(al *Alert) string {
+	d := al.Details
+	switch al.RuleID {
+	case "SVC-01":
+		return knownLegitService(d["Service"], d["Exécutable"])
+	case "TSK-01":
+		// le contenu complet n'est plus disponible : on se fie au nom
+		ln := strings.ToLower(d["Tâche"])
+		if strings.HasPrefix(ln, "\\onedrive ") {
+			return "mise à jour OneDrive"
+		}
+		if strings.HasPrefix(ln, "\\microsoft\\office\\") {
+			return "maintenance Microsoft Office"
+		}
+	case "NET-02":
+		if r := knownLegitListener(d["Processus"]); r != "" {
+			return r
+		}
+		switch d["Port"] {
+		case "1514", "1515", "55000":
+			return "port du serveur Wazuh"
+		}
+	}
+	return ""
+}
+
+func isKnownLegitAlert(al *Alert) bool { return knownLegitReason(al) != "" }

@@ -44,8 +44,9 @@ func netConnections() ([]Conn, error) {
 
 func systemStatus() (SysStatus, error) {
 	return SysStatus{DefenderOK: true, DefenderRT: true, DefenderAV: true, DefenderSig: "25/11/2026 08:12:40",
-		Firewall: []FwProfile{{"Domain", true}, {"Private", true}, {"Public", true}},
-		BLKnown:  true, BLProt: os.Getenv("SOC_BL_PROT"), BLVolume: "FullyEncrypted", BLPercent: 100, BLMount: "C:"}, nil
+		Firewall: []FwProfile{{Name: "Domain", Enabled: true, LogBlocked: os.Getenv("SOC_FWLOG") != "", LogFile: os.Getenv("SOC_FWLOG")},
+			{Name: "Private", Enabled: true}, {Name: "Public", Enabled: true}},
+		BLKnown: true, BLProt: os.Getenv("SOC_BL_PROT"), BLVolume: "FullyEncrypted", BLPercent: 100, BLMount: "C:"}, nil
 }
 
 func enableAudit() []CmdResult {
@@ -61,4 +62,8 @@ func listWSLDistros() ([]string, error)          { return []string{"Ubuntu-24.04
 func startWSLKeepAlive(distro string) (*exec.Cmd, error) {
 	c := exec.Command("sleep", "100000")
 	return c, c.Start()
+}
+
+func enableFirewallLog() CmdResult {
+	return CmdResult{Label: "Simulation (hors Windows)", OK: true, Output: "ok"}
 }

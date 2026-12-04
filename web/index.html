@@ -169,6 +169,8 @@ ol.steps{margin:0;padding-left:18px;color:var(--muted)}ol.steps li{margin:4px 0}
         <label>Brute force : <input type="number" id="sThr" min="2" max="1000" style="width:70px"> échecs</label>
         <label>en <input type="number" id="sWin" min="1" max="1440" style="width:70px"> min</label>
         <label>Analyse toutes les <input type="number" id="sInt" min="5" max="3600" style="width:70px"> s</label>
+        <label>Scan : <input type="number" id="sScanP" min="3" max="1000" style="width:70px"> ports</label>
+        <label>en <input type="number" id="sScanW" min="5" max="3600" style="width:70px"> s</label>
         <label>Ports suspects : <input type="text" id="sPorts" style="width:300px"></label>
         <button class="btn p" id="saveSettings">Enregistrer</button><span class="small muted" id="saveMsg"></span>
       </div>
@@ -193,6 +195,9 @@ ol.steps{margin:0;padding-left:18px;color:var(--muted)}ol.steps li{margin:4px 0}
         </ol></div>
       <div class="card"><h3>📄 Rapport d'activité</h3><p>Génère un rapport complet (alertes, MITRE, notes d'enquête), imprimable en PDF. Idéal pour ton portfolio.</p>
         <button class="btn p" id="openReport">Ouvrir le rapport</button> <button class="btn" data-act="scan">Analyser maintenant</button></div>
+      <div class="card"><h3>🔥 Détection de scans de ports</h3><p>Un scan bloqué par le pare-feu ne laisse aucune trace dans les journaux Windows. En journalisant les paquets bloqués, Mini SOC repère une machine qui teste beaucoup de ports (règle SCAN-01, MITRE T1046).</p>
+        <div class="small" id="fwState" style="margin-bottom:10px"></div>
+        <button class="btn p" data-act="firewall-log">Activer le journal du pare-feu</button></div>
       <div class="card"><h3>🚀 Démarrage automatique</h3><p>Pour que ton labo surveille en permanence, même après un redémarrage du PC.</p>
         <label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:12px"><span class="switch" style="flex:none"><input type="checkbox" id="asTask"><span></span></span><span>Lancer <b>Mini SOC</b> à l'ouverture de session Windows<br><span class="small muted">Sans fenêtre administrateur, aussi sur batterie.</span></span></label>
         <label style="display:flex;gap:10px;align-items:flex-start"><span class="switch" style="flex:none"><input type="checkbox" id="asWsl"><span></span></span><span>Garder le <b>serveur Wazuh</b> (WSL) allumé<br><span class="small muted">Wazuh tourne même sans fenêtre Ubuntu ouverte.</span></span></label>
@@ -244,7 +249,7 @@ const st = s => `<span class="st ${esc(s)}">${esc(ST[s]||s)}</span>`;
 const mitre = a => a.mitre ? `<a class="mitre" href="${esc(a.mitreUrl||('https://attack.mitre.org/techniques/'+a.mitre.replace('.','/')+'/'))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${esc(a.mitre)}</a>` : '<span class="muted">—</span>';
 function mainIndicator(a){
   const d = a.details || {};
-  const pref = ['Source','IP source','Destination','Compte','Nouveau compte','Membre ajouté','Menace','Service','Outil','Indicateur','Commande','Tâche','Journal effacé','Profil','Port','Processus'];
+  const pref = ['Source','IP source','Destination','Service','Tâche','Nouveau compte','Membre ajouté','Menace','Outil','Indicateur','Commande','Compte','Journal effacé','Profil','Port','Processus'];
   for (const k of pref) if (d[k]) return `<span class="muted">${esc(k)} :</span> ${esc(d[k])}`;
   const k = Object.keys(d)[0]; return k ? `<span class="muted">${esc(k)} :</span> ${esc(d[k])}` : '';
 }
@@ -337,6 +342,8 @@ function renderDash(){
   rows += `<tr><td><span class="dot ${S.netErr ? 'bad' : 'ok'}" style="display:inline-block;margin-right:8px"></span>Analyse réseau</td><td class="mono muted">netstat</td><td>${S.netErr ? 'Erreur · ' + esc(S.netErr) : 'Actif'}</td><td>${S.connEstablished} connexions</td><td></td></tr>`;
   rows += `<tr><td><span class="dot ${sy.defenderKnown ? (sy.defenderRT ? 'ok':'bad') : 'warn'}" style="display:inline-block;margin-right:8px"></span>État Defender / pare-feu</td><td class="mono muted">PowerShell</td><td>${valid(sy.checked) ? (sy.err ? 'Erreur · ' + esc(sy.err) : 'Vérifié') : 'En attente'}</td><td class="small">${sy.defenderSig ? 'Signatures : ' + esc(sy.defenderSig) : ''}</td><td class="small muted">${valid(sy.checked) ? 'vérifié ' + ago(sy.checked) : ''}</td></tr>`;
   rows += `<tr><td><span class="dot ${!sy.bitlockerKnown ? 'warn' : (/^on$/i.test(sy.bitlockerProtection) ? 'ok' : (sy.bitlockerPercent >= 99.9 ? 'warn' : 'bad'))}" style="display:inline-block;margin-right:8px"></span>Chiffrement BitLocker</td><td class="mono muted">${esc(sy.bitlockerMount || 'C:')}</td><td>${!valid(sy.checked) ? 'En attente' : (!sy.bitlockerKnown ? 'Inconnu (édition Familiale ou droits insuffisants)' : (/^on$/i.test(sy.bitlockerProtection) ? 'Protection active' : (sy.bitlockerPercent >= 99.9 ? 'Protection EN PAUSE' : 'Disque non protégé')))}</td><td class="small">${sy.bitlockerKnown ? Math.round(sy.bitlockerPercent) + ' % chiffré' : ''}</td><td class="small muted">${esc(sy.bitlockerVolume || '')}</td></tr>`;
+  const fl = S.fwlog || {};
+  rows += `<tr><td><span class="dot ${fl.path ? 'ok' : 'warn'}" style="display:inline-block;margin-right:8px"></span>Journal du pare-feu</td><td class="mono muted">pfirewall.log</td><td>${fl.path ? 'Actif (détection de scans)' : 'Inactif · <a href="#" data-go="tools">l\'activer</a>'}</td><td>${Number(fl.lines || 0).toLocaleString('fr-FR')} lignes</td><td class="small muted">${valid(fl.last) ? 'dernier blocage : ' + fmt(fl.last) : ''}</td></tr>`;
   const wsl = S.wsl || {};
   if (wsl.distro) rows += `<tr><td><span class="dot ${wsl.running ? 'ok' : 'warn'}" style="display:inline-block;margin-right:8px"></span>Serveur Wazuh (WSL)</td><td class="mono muted">${esc(wsl.distro)}</td><td>${wsl.running ? 'Maintenu allumé' : 'Démarrage…'}${wsl.err ? ' <span class="small muted">· ' + esc(wsl.err) + '</span>' : ''}</td><td class="small"><a href="https://localhost/" target="_blank" rel="noopener noreferrer">Ouvrir Wazuh</a></td><td class="small muted">${valid(wsl.since) ? 'depuis ' + ago(wsl.since) : ''}</td></tr>`;
   const sysmon = S.channels.find(c => c.name.includes('Sysmon'));
@@ -419,7 +426,7 @@ $('#nListen').onchange = loadNetwork; $('#nQ').oninput = loadNetwork;
 let settingsLoaded = false;
 async function loadRules(body){
   const r = await api('/api/rules', body);
-  if (!settingsLoaded || body) { const s = r.settings; $('#sThr').value = s.bruteThreshold; $('#sWin').value = s.bruteWindowMin; $('#sInt').value = s.scanIntervalSec; $('#sPorts').value = (s.suspiciousPorts || []).join(', '); settingsLoaded = true; }
+  if (!settingsLoaded || body) { const s = r.settings; $('#sThr').value = s.bruteThreshold; $('#sWin').value = s.bruteWindowMin; $('#sInt').value = s.scanIntervalSec; $('#sPorts').value = (s.suspiciousPorts || []).join(', '); $('#sScanP').value = s.scanPorts; $('#sScanW').value = s.scanWindowSec; settingsLoaded = true; }
   $('#ruleRows').innerHTML = r.rules.map(x => `<tr><td><label class="switch"><input type="checkbox" data-r="${esc(x.id)}" ${x.enabled ? 'checked' : ''}><span></span></label></td><td class="mono" style="white-space:nowrap;word-break:normal">${esc(x.id)}</td><td><b>${esc(x.name)}</b><div class="small muted">${esc(x.description)}</div></td><td>${sev(x.severity)}</td><td>${mitre({mitre:x.mitre})}<div class="small muted">${esc(x.mitreName)}</div></td><td class="small muted">${esc(x.source)}</td></tr>`).join('');
   $$('#ruleRows [data-r]').forEach(c => c.onchange = () => loadRules({toggle: c.dataset.r, enabled: c.checked}));
   const sup = r.suppressions || [];
@@ -429,7 +436,7 @@ async function loadRules(body){
 }
 $('#saveSettings').onclick = async () => {
   const ports = $('#sPorts').value.split(/[,; ]+/).map(Number).filter(n => n > 0 && n < 65536);
-  await loadRules({settings: {bruteThreshold: +$('#sThr').value, bruteWindowMin: +$('#sWin').value, scanIntervalSec: +$('#sInt').value, suspiciousPorts: ports}});
+  await loadRules({settings: {bruteThreshold: +$('#sThr').value, bruteWindowMin: +$('#sWin').value, scanIntervalSec: +$('#sInt').value, scanPorts: +$('#sScanP').value, scanWindowSec: +$('#sScanW').value, suspiciousPorts: ports}});
   $('#saveMsg').textContent = 'Enregistré ✓'; setTimeout(() => $('#saveMsg').textContent = '', 2500);
 };
 
@@ -437,7 +444,8 @@ $('#saveSettings').onclick = async () => {
 const confirmMsg = {
   audit: "Activer l'audit avancé ? Cela modifie la stratégie d'audit de Windows (auditpol) et deux clés de registre pour journaliser plus d'événements. Tu peux revenir en arrière dans « Stratégie de sécurité locale ».",
   reset: 'Effacer toutes les alertes et tous les événements enregistrés ? Cette action est définitive.',
-  quit: 'Arrêter Mini SOC ? La surveillance s\'arrêtera jusqu\'au prochain lancement.'
+  quit: 'Arrêter Mini SOC ? La surveillance s\'arrêtera jusqu\'au prochain lancement.',
+  'firewall-log': "Activer la journalisation des paquets bloqués du pare-feu Windows (netsh advfirewall) ? Le journal est limité à 16 Mo."
 };
 $$('[data-act]').forEach(b => b.onclick = async () => {
   const act = b.dataset.act;
@@ -489,6 +497,16 @@ $('#updInstall').onclick = async () => {
 };
 $('#updBanner').onclick = () => { show('tools'); };
 
+// ---------- Journal du pare-feu ----------
+function fwText(){
+  const f = (S && S.fwlog) || {};
+  if (!f.path) return '⏸ Journal des paquets bloqués <b>inactif</b> : les scans ne sont pas détectés.';
+  let t = `✅ Journal actif · ${Number(f.lines || 0).toLocaleString('fr-FR')} lignes analysées` + (valid(f.last) ? ` · dernier paquet bloqué ${ago(f.last)}` : '');
+  if (f.err) t += ` <span class="muted">· ${esc(f.err)}</span>`;
+  return t;
+}
+function renderFw(){ const el = $('#fwState'); if (el) el.innerHTML = fwText(); }
+
 // ---------- Démarrage automatique ----------
 async function loadAutostart(body){
   let r;
@@ -517,7 +535,7 @@ async function refreshPage(){
     if (page === 'events') await loadEvents();
     if (page === 'network') await loadNetwork();
     if (page === 'rules') await loadRules();
-    if (page === 'tools') { await loadUpdate(); await loadAutostart(); }
+    if (page === 'tools') { await loadUpdate(); await loadAutostart(); renderFw(); }
   } catch(e) {}
 }
 async function tick(){
